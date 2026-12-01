@@ -131,3 +131,25 @@ def test_motion_estimator():
     for k in range(10):
         m2.add(10.0 * k, 45.0, 21.0, 100.0)
     assert m2.estimate() == (None, None)
+
+
+def test_solver_service_prefers_g3x_position_and_reports_delta(cfg):
+    import time
+
+    import zmq
+
+    from vornav.common.messages import AuxState, VorSet
+    from vornav.solver.__main__ import SolverService
+
+    cfg.aux.enabled = True
+    ctx = zmq.Context()
+    svc = SolverService(cfg, ctx=ctx)
+    assert svc.prior(time.time()) is None
+    svc.on_message("aux.state", AuxState(t_utc=0, gps_valid=True, lat=45.5, lon=21.5, alt_m=1200.0), None)
+    assert svc.prior(time.time()) == (45.5, 21.5)
+    fix = svc.process(VorSet(t_utc=0, items=items_for(["ALF", "BRV", "CHR"])), time.time())
+    assert fix.status == "ok" and fix.alt_m == 1200.0
+    assert 20_000 < svc.gps_delta_m < 40_000  # TRUTH is ~ 33 km from (45.5, 21.5)
+    svc.on_message("aux.state", AuxState(t_utc=0, gps_valid=False), None)
+    assert svc.aux_pos is None
+    svc.sub.close(); svc.pub.close(); ctx.term()

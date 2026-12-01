@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VOR-Fix status</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <div class="brand">VOR-Fix</div>
+  <div id="overall" class="pill">connecting…</div>
+  <div class="grow"></div>
+  <div id="clock" class="mono"></div>
+  <div id="clocksrc" class="pill small"></div>
+</header>
+
+<main>
+  <section id="alerts" class="card wide hidden"><h2>Attention</h2><ul id="alertlist"></ul></section>
+
+  <section class="card">
+    <h2>Position <span id="fixstatus" class="pill small"></span></h2>
+    <div id="pos" class="big mono">—</div>
+    <dl id="posdetail"></dl>
+  </section>
+
+  <section class="card plan">
+    <h2>Plan view <span class="muted">north up</span></h2>
+    <svg id="plan" viewBox="0 0 400 300" role="img" aria-label="Position and radials"></svg>
+    <div class="legend muted">▲ station &nbsp; ● VOR fix (ellipse = 1σ) &nbsp; ◇ G3X GPS</div>
+  </section>
+
+  <section class="card wide">
+    <h2>Stations <span class="muted" id="stcount"></span></h2>
+    <div class="scroll"><table id="stations"><thead><tr>
+      <th>Freq</th><th>Ident</th><th>Radial mag</th><th>Radial true</th><th>Resid</th><th>Dist</th><th>σ</th><th>SNR</th><th>Age</th><th>Ident check</th>
+    </tr></thead><tbody></tbody></table></div>
+    <div id="rejects" class="muted"></div>
+  </section>
+
+  <section class="card">
+    <h2>NMEA output <span id="nmeastate" class="pill small"></span></h2>
+    <dl id="nmeadetail"></dl>
+    <pre id="nmealines" class="mono"></pre>
+  </section>
+
+  <section class="card">
+    <h2>Time</h2>
+    <dl id="timedetail"></dl>
+  </section>
+
+  <section class="card">
+    <h2>G3X input</h2>
+    <dl id="auxdetail"></dl>
+  </section>
+
+  <section class="card">
+    <h2>SDR</h2>
+    <div id="sdr"></div>
+    <svg id="spec" viewBox="0 0 400 70" preserveAspectRatio="none" class="spec"></svg>
+    <div id="plan2" class="muted"></div>
+  </section>
+
+  <section class="card">
+    <h2>System</h2>
+    <dl id="sysdetail"></dl>
+  </section>
+
+  <section class="card wide">
+    <h2>Modules</h2>
+    <div class="scroll"><table id="modules"><thead><tr><th>Module</th><th>State</th><th>Heartbeat</th><th>Uptime</th><th>Details</th></tr></thead><tbody></tbody></table></div>
+  </section>
+</main>
+
+<footer class="muted" id="foot">Supplemental navigation aid — not approved for primary navigation.</footer>
+<script src="/static/app.js"></script>
+</body>
+</html>

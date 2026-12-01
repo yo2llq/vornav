@@ -123,7 +123,10 @@ class NmeaCfg:
     fix_quality: int = 6  # GGA quality indicator (6 = estimated)
     mode_indicator: str = "E"  # RMC/VTG mode (E = estimated)
     stale_s: float = 5.0  # after this the output switches to "no fix"
-    require_trusted_time: bool = True  # never send a guessed clock to the avionics
+    # False: when neither the G3X nor the RTC has verified the clock, the Raspberry Pi software
+    # clock is still used for the time fields (the dashboard shows it as untrusted).
+    # True: send "no fix" instead, so a possibly wrong date can never reach the avionics.
+    require_trusted_time: bool = False
     unknown_motion: str = "empty"  # empty | zero: speed/course when not known
 
 
@@ -137,12 +140,24 @@ class AuxCfg:
 
 @dataclass
 class TimeCfg:
+    """Clock policy: the Raspberry Pi software clock is the primary clock.
+
+    * G3X NMEA time (when valid) disciplines it and, periodically, the DS3231 RTC.
+    * Without the G3X, the DS3231 is read periodically and used to correct the software clock.
+    * Without either, the software clock free-runs (reported as untrusted).
+    """
+
     enabled: bool = True
     rtc_sysfs: str = "/sys/class/rtc/rtc0"
+    rtc_device: str = "/dev/rtc0"
     use_rtc: bool = True
-    step_threshold_s: float = 1.0
-    rtc_sync_interval_s: float = 3600.0
-    rtc_sync_threshold_s: float = 0.5
+    use_g3x_time: bool = True
+    step_threshold_s: float = 0.5  # step the software clock when it is further off than this
+    rtc_check_interval_s: float = 600.0  # how often the RTC is compared with the software clock
+    rtc_write_interval_s: float = 3600.0  # how often a G3X-verified clock is written to the RTC
+    g3x_max_age_s: float = 5.0  # G3X time older than this is ignored
+    trust_hold_s: float = 7200.0  # the clock stays "trusted" this long after the last verification
+    min_valid_year: int = 2025  # earlier dates are treated as an unset clock
 
 
 @dataclass

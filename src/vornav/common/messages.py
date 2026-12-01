@@ -264,12 +264,17 @@ class AuxTime:
 @dataclass
 class TimeStatus:
     t_utc: float
-    trusted: bool
-    source: str = "none"  # rtc | g3x | none
+    trusted: bool  # clock verified by the G3X or the RTC recently enough
+    source: str = "system"  # g3x | rtc | system: what last verified the software clock
     rtc_ok: bool = False
-    rtc_offset_s: Optional[float] = None
-    last_sync_utc: Optional[float] = None
-    drift_ppm: Optional[float] = None
+    rtc_present: bool = False
+    rtc_offset_s: Optional[float] = None  # RTC minus software clock (whole-second resolution)
+    g3x_ok: bool = False
+    g3x_offset_s: Optional[float] = None  # G3X time minus software clock (median)
+    verified_age_s: Optional[float] = None
+    last_sync_utc: Optional[float] = None  # last time the software clock was verified/corrected
+    last_rtc_write_utc: Optional[float] = None
+    drift_ppm: Optional[float] = None  # software clock drift measured against the G3X
     steps: int = 0
     note: str = ""
 

@@ -7,6 +7,7 @@ import time
 from typing import Any, Optional
 
 from ..common.config import Config
+from ..common.geo import inverse
 from ..common.messages import T_AUX_STATE, T_FIX, T_VOR_SET, AuxState, Fix, FixStation, VorSet
 from ..common.service import Service, run_module
 from .ambiguity import Resolution, resolve
@@ -50,10 +51,15 @@ class SolverService(Service):
         self.last_pub = 0.0
         self.alt_m: Optional[float] = None
         self.alt_t = 0.0
+        self.aux_pos: Optional[tuple[float, float]] = None  # G3X GPS position, when it has one
+        self.aux_t = 0.0
+        self.gps_delta_m: Optional[float] = None  # VOR fix minus G3X GPS (validation aid)
         self.counts = {"ok": 0, "degraded": 0, "none": 0}
         self.last_reason = ""
 
     def prior(self, now: float) -> Optional[tuple[float, float]]:
+        if self.aux_pos is not None and now - self.aux_t < 10.0:
+            return self.aux_pos  # the G3X's own GPS is the best starting position
         lg = self.last_good
         if lg is not None and now - lg.t_utc < self.cfg.solver.prior_max_age_s:
             return lg.lat, lg.lon
@@ -71,8 +77,12 @@ class SolverService(Service):
     def on_message(self, topic: str, msg: Any, blob: Optional[bytes]) -> None:
         now = time.time()
         if isinstance(msg, AuxState):
-            if msg.alt_m is not None and msg.gps_valid:
-                self.alt_m, self.alt_t = msg.alt_m, now
+            if msg.gps_valid and msg.lat is not None and msg.lon is not None:
+                self.aux_pos, self.aux_t = (msg.lat, msg.lon), now
+                if msg.alt_m is not None:
+                    self.alt_m, self.alt_t = msg.alt_m, now
+            else:
+                self.aux_pos = None
             return
         if isinstance(msg, VorSet):
             self.process(msg, now)
@@ -86,6 +96,10 @@ class SolverService(Service):
             if self.cfg.solver.publish_motion and res.solution is not None:
                 self.motion.add(now - fix.meas_age_s / 2.0, fix.lat, fix.lon, res.solution.sigma_rand_m)
                 fix.gs_kt, fix.trk_deg = self.motion.estimate()
+        if fix.status != "none" and self.aux_pos is not None and now - self.aux_t < 10.0:
+            self.gps_delta_m = inverse(fix.lat, fix.lon, *self.aux_pos)[1]
+        else:
+            self.gps_delta_m = None
         self.counts[fix.status] += 1
         self.last_reason = fix.reason
         self.last_pub = now
@@ -100,7 +114,7 @@ class SolverService(Service):
             self.publish(T_FIX, Fix(t_utc=now, status="none", reason="no radials received"))
 
     def info(self) -> dict:
-        return {"fixes": dict(self.counts), "reason": self.last_reason,
+        return {"fixes": dict(self.counts), "reason": self.last_reason, "gps_delta_m": self.gps_delta_m,
                 "have_prior": self.prior(time.time()) is not None}
 
 

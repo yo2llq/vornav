@@ -64,7 +64,13 @@ class NavDbService(Service):
             self.db.close()
 
     def info(self) -> dict:
-        return {"requests": self.requests, "stations": self.db.count() if self.db else 0, "error": self.error}
+        meta = {}
+        if self.db:
+            try:
+                meta = self.db.meta()
+            except Exception:  # noqa: BLE001
+                pass
+        return {"requests": self.requests, "stations": self.db.count() if self.db else 0, "error": self.error, "meta": meta}
 
 
 def main() -> None:
