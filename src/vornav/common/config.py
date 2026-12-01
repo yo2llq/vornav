@@ -119,7 +119,13 @@ class SolverCfg:
 
 @dataclass
 class NmeaCfg:
+    """Serial position output to the avionics (the section keeps its historical name)."""
+
     enabled: bool = True
+    # "aviation": Garmin "Aviation" RS-232 format, what a G3X GDU accepts on an RS-232 channel set to
+    #             "Aviation In" (the G3X has no NMEA *input* option).
+    # "nmea":     NMEA 0183 RMC/GGA/GSA/VTG, for other equipment.
+    format: str = "aviation"
     device: str = "/dev/ttyUSB0"  # USB-RS232 adapter; /dev/serial0 for the GPIO UART
     baud: int = 9600
     rate_hz: float = 1.0
@@ -128,10 +134,10 @@ class NmeaCfg:
     fix_quality: int = 6  # GGA quality indicator (6 = estimated)
     mode_indicator: str = "E"  # RMC/VTG mode (E = estimated)
     stale_s: float = 5.0  # after this the output switches to "no fix"
-    # False: when neither the G3X nor the RTC has verified the clock, the Raspberry Pi software
-    # clock is still used for the time fields (the dashboard shows it as untrusted).
-    # True: send "no fix" instead, so a possibly wrong date can never reach the avionics.
-    require_trusted_time: bool = False
+    # True: while neither the G3X nor the RTC has verified the clock, nothing is transmitted;
+    # position and time are only shown on the dashboard.
+    # False: transmit anyway, using the free-running software clock.
+    require_trusted_time: bool = True
     unknown_motion: str = "empty"  # empty | zero: speed/course when not known
 
 
@@ -229,6 +235,8 @@ class Config:
             raise ValueError("demod.bearing_sign must be 1 or -1")
         if self.demod.workers < 1:
             raise ValueError("demod.workers must be at least 1")
+        if self.nmea.format not in ("aviation", "nmea"):
+            raise ValueError("nmea.format must be 'aviation' or 'nmea'")
         if self.nmea.unknown_motion not in ("empty", "zero"):
             raise ValueError("nmea.unknown_motion must be 'empty' or 'zero'")
         if self.nmea.fix_quality not in range(0, 9):

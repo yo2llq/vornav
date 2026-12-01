@@ -69,10 +69,13 @@ function render(s) {
   // NMEA
   const nm = s.nmea;
   if (nm) {
-    pill($("nmeastate"), !nm.tx_ok ? "err" : nm.state === "valid" ? "ok" : nm.state === "degraded" ? "warn" : "warn", nm.tx_ok ? nm.state : "no link");
-    dl($("nmeadetail"), [["Port", `${nm.port} @ ${nm.baud}`], ["Rate", f(nm.rate_hz, 1, " Hz")],
-      ["Transmitting", nm.tx_ok ? "yes" : "NO", nm.tx_ok ? "" : "err"], ["Time trusted", nm.time_trusted ? "yes" : "no"],
-      ["Message", nm.error || "—"]]);
+    const susp = nm.state === "suspended";
+    pill($("nmeastate"), susp ? "warn" : !nm.tx_ok ? "err" : nm.state === "valid" ? "ok" : "warn",
+      susp ? "suspended" : nm.tx_ok ? nm.state : "no link");
+    dl($("nmeadetail"), [["Format", nm.format === "aviation" ? "Garmin Aviation" : (nm.format || "").toUpperCase()],
+      ["Port", `${nm.port} @ ${nm.baud}`], ["Rate", f(nm.rate_hz, 1, " Hz")],
+      ["Transmitting", susp ? "no (clock not verified)" : nm.tx_ok ? "yes" : "NO", susp ? "warn" : nm.tx_ok ? "" : "err"],
+      ["Time trusted", nm.time_trusted ? "yes" : "no"], ["Message", nm.error || "—"]]);
     $("nmealines").textContent = nm.last_sentences.join("\n");
   } else { $("nmeastate").textContent = ""; dl($("nmeadetail"), [["Status", "no data"]]); $("nmealines").textContent = ""; }
 
@@ -123,7 +126,7 @@ function render(s) {
   modules(s);
   const nd = s.navdata || {};
   $("foot").textContent = "Supplemental navigation aid — not approved for primary navigation." +
-    (nd.source ? ` Navigation data: ${nd.source}${nd.license ? " (" + nd.license + ")" : ""}${nd.built ? ", built " + nd.built : ""}.` : "");
+    (nd.source ? ` Navigation data: ${nd.source}${nd.license ? " — " + nd.license : ""}${nd.overrides ? ", " + nd.overrides + " station declination(s) from the AIP" : ""}${nd.built_utc ? ", built " + nd.built_utc.slice(0, 10) : ""}.` : "");
 }
 
 function stations(s, fx) {

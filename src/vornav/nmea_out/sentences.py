@@ -24,6 +24,7 @@ class Snapshot:
     gs_kt: Optional[float] = None
     trk_deg: Optional[float] = None
     sigma_major_m: Optional[float] = None
+    mag_var_deg: Optional[float] = None
 
 
 @dataclass

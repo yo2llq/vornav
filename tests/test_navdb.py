@@ -157,7 +157,7 @@ def test_failed_build_leaves_the_old_database_untouched(tmp_path):
     good = tmp_path / "good.json"
     good.write_text(json.dumps({"items": V2}))
     out = tmp_path / "navdb.sqlite"
-    build_from_openaip([str(good)], str(out))
+    build_from_openaip([str(good)], str(out))  # noqa
     before = out.read_bytes()
     bad = tmp_path / "bad.json"
     bad.write_text("{ this is not json")
@@ -216,3 +216,53 @@ def test_service_without_database_answers_with_an_error(cfg):
         th.join(5)
         cli.close()
         ctx.term()
+
+
+# Layout of a current OpenAIP GeoJSON export (fields as found in a real file, values invented).
+def _feature(ident, typ, freq, unit, lon, lat, elev_m=200, dec=6.123456):
+    return {"type": "Feature", "id": 1, "properties": {
+        "_id": "x" + ident, "name": ident.title(), "identifier": ident, "type": typ, "country": "XX",
+        "channel": "44X", "frequency": {"value": freq, "unit": unit},
+        "elevation": {"value": elev_m, "unit": 0, "referenceDatum": 1}, "magneticDeclination": dec,
+        "alignedTrueNorth": False, "range": {"value": 150, "unit": 2}}, "geometry": {"type": "Point", "coordinates": [lon, lat]}}
+
+
+def test_current_geojson_export_layout_and_units(tmp_path):
+    fc = {"type": "FeatureCollection", "features": [
+        _feature("AAA", 7, "109.800", 2, 22.9, 45.8, elev_m=243),   # DVOR-DME, MHz
+        _feature("BBB", 4, "112.200", 2, 25.7, 44.5),               # VOR-DME
+        _feature("NNN", 2, "426.000", 1, 26.9, 46.4),               # NDB, kHz
+        _feature("IXX", 0, "110.700", 2, 26.9, 46.5),               # ILS-DME
+    ]}
+    f = tmp_path / "xx_nav.geojson"
+    f.write_text(json.dumps(fc))
+    out = tmp_path / "db.sqlite"
+    report, orep = build_from_openaip([str(f)], str(out))
+    assert report.kept == 2 and report.kept_types == {"DVOR-DME": 1, "VOR-DME": 1} and orep is None
+    db = NavDb(str(out))
+    a = db.by_freq(109800)[0]
+    assert a.ident == "AAA" and abs(a.elev_ft - 243 / 0.3048) < 0.2 and abs(a.var_deg - 6.123456) < 1e-9
+    assert a.lat == 45.8 and a.lon == 22.9
+    from vornav.navdb.importers.openaip import _freq_khz
+    assert _freq_khz({"frequency": {"value": "426.000", "unit": 1}}) == 426
+    assert _freq_khz({"frequency": {"value": "110.700", "unit": 2}}) == 110700
+
+
+def test_declination_overrides(tmp_path, capsys):
+    from vornav.navdb.importers import cli, overrides
+
+    assert overrides.parse_declination("5E") == 5.0 and overrides.parse_declination("2.5W") == -2.5
+    assert overrides.parse_declination("-1") == -1.0 and overrides.parse_declination("E4") == 4.0
+    fc = {"type": "FeatureCollection", "features": [_feature("AAA", 7, "109.800", 2, 22.9, 45.8),
+                                                    _feature("AAA", 4, "113.100", 2, 10.0, 50.0)]}
+    f = tmp_path / "n.geojson"
+    f.write_text(json.dumps(fc))
+    csvf = tmp_path / "dec.csv"
+    csvf.write_text("ident,freq_mhz,declination\nAAA,109.80,5E   # from the AIP\nZZZ,,3E\nAAA,,4E\n")
+    out = tmp_path / "db.sqlite"
+    rc = cli.main(["--openaip", str(f), "--out", str(out), "--declination-overrides", str(csvf)])
+    text = capsys.readouterr().out
+    assert rc == 0 and "applied: 1" in text and "ZZZ" in text and "several stations" in text
+    db = NavDb(str(out))
+    assert db.by_freq(109800)[0].var_deg == 5.0 and abs(db.by_freq(113100)[0].var_deg - 6.123456) < 1e-9
+    assert db.meta()["overrides"] == "1"

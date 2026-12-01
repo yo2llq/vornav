@@ -1,4 +1,8 @@
-"""`python -m vornav.nmea_out`: send the position as NMEA 0183 on a serial port."""
+"""`python -m vornav.nmea_out`: send the position to the avionics on a serial port.
+
+Format: Garmin "Aviation" (default, for a G3X RS-232 channel set to "Aviation In") or NMEA 0183.
+While the clock is not verified by the G3X or the RTC (and ``require_trusted_time`` is set) nothing is
+transmitted at all: the position and time are only shown on the dashboard."""
 
 from __future__ import annotations
 
@@ -11,6 +15,7 @@ from ..common.config import Config
 from ..common.messages import T_FIX, T_NMEA_STATUS, T_TIME_STATUS, Fix, NmeaStatus, TimeStatus
 from ..common.serialio import Port
 from ..common.service import Service, run_module
+from . import aviation
 from .sentences import Snapshot, Style, epoch
 
 
@@ -42,22 +47,26 @@ class NmeaOut(Service):
         elif isinstance(msg, TimeStatus):
             self.time_trusted = msg.trusted
 
-    def snapshot(self, utc: float, now: float) -> tuple[Snapshot, str, str]:
-        """Decide what to send; returns (snapshot, state, reason)."""
+    def snapshot(self, utc: float, now: float) -> tuple[Optional[Snapshot], str, str]:
+        """Decide what to send; returns (snapshot or None for "transmit nothing", state, reason)."""
         n = self.n
-        t_ok = self.time_trusted or not n.require_trusted_time
-        t_send: Optional[float] = utc if t_ok else None
+        if n.require_trusted_time and not self.time_trusted:
+            return None, "suspended", "clock not verified by the G3X or the RTC: output suspended"
         f = self.fix
         if f is None:
-            return Snapshot(t_send, False), "nofix", "no fix received yet"
+            return Snapshot(utc, False), "nofix", "no fix received yet"
         if f.status == "none":
-            return Snapshot(t_send, False), "nofix", f.reason or "no fix"
+            return Snapshot(utc, False), "nofix", f.reason or "no fix"
         if now - self.fix_rx > n.stale_s:
-            return Snapshot(t_send, False), "nofix", f"fix is {now - self.fix_rx:.0f} s old"
-        if not t_ok:
-            return Snapshot(None, False), "nofix", "time not verified (require_trusted_time)"
-        snap = Snapshot(t_send, True, f.lat, f.lon, f.alt_m, f.hdop, f.n_used, f.gs_kt, f.trk_deg, f.sigma_major_m)
+            return Snapshot(utc, False), "nofix", f"fix is {now - self.fix_rx:.0f} s old"
+        snap = Snapshot(utc, True, f.lat, f.lon, f.alt_m, f.hdop, f.n_used, f.gs_kt, f.trk_deg, f.sigma_major_m,
+                        f.mag_var_deg)
         return snap, ("valid" if f.status == "ok" else "degraded"), f.reason
+
+    def encode(self, snap: Snapshot) -> bytes:
+        if self.n.format == "aviation":
+            return aviation.frame(snap, snap.mag_var_deg)
+        return b"".join(epoch(snap, self.style, self.n.sentences))
 
     def on_tick(self, now: float) -> None:
         if not self.n.enabled:
@@ -68,30 +77,37 @@ class NmeaOut(Service):
         boundary = math.floor(now / step) * step  # epochs are aligned to the UTC second grid
         self.next_emit = boundary + step
         snap, self.state, self.reason = self.snapshot(round(boundary, 3), now)
-        data = b"".join(epoch(snap, self.style, self.n.sentences))
-        self.tx_ok = self.port.write(data)
-        if self.tx_ok:
-            self.sent += 1
+        if snap is None:
+            self.tx_ok = False
+            self.port.ensure_open()  # keep reporting whether the link exists
             self.last.clear()
-            self.last.extend(s.strip() for s in data.decode("ascii").splitlines())
+        else:
+            data = self.encode(snap)
+            self.tx_ok = self.port.write(data)
+            if self.tx_ok:
+                self.sent += 1
+                self.last.clear()
+                self.last.extend(ln.decode("ascii", "replace").replace("\x02", "<STX>").replace("\x03", "<ETX>")
+                                 for ln in data.split(b"\r\n") if ln)
         self.publish_status(now)
 
     def publish_status(self, now: float) -> None:
         if now - self.last_status < 0.9:
             return
         self.last_status = now
-        st = self.state if self.tx_ok else "stopped"
+        st = self.state if (self.tx_ok or self.state == "suspended") else "stopped"
         self.publish(T_NMEA_STATUS, NmeaStatus(
             t_utc=now, state=st, port=self.port.device, baud=self.port.baud, rate_hz=self.n.rate_hz,
             tx_ok=self.tx_ok, time_trusted=self.time_trusted, last_sentences=list(self.last),
-            error=self.port.error or ("" if self.state in ("valid",) else self.reason)))
-        self.status = "ok" if self.tx_ok else "degraded"
+            error=self.port.error or ("" if self.state in ("valid",) else self.reason), format=self.n.format))
+        self.status = "ok" if (self.tx_ok or self.state == "suspended") else "degraded"
 
     def on_stop(self) -> None:
         self.port.close()
 
     def info(self) -> dict:
-        return {"state": self.state, "reason": self.reason, "sent": self.sent, "port_open": self.port.is_open}
+        return {"state": self.state, "format": self.n.format, "reason": self.reason, "sent": self.sent,
+                "port_open": self.port.is_open}
 
 
 def main() -> None:

@@ -90,7 +90,7 @@ def check_navdb(cfg: Config) -> list[Result]:
         db.close()
     except Exception as exc:  # noqa: BLE001
         return [Result("FAIL", "navigation database", f"cannot open {p}: {exc}")]
-    out = [Result("PASS" if n > 0 else "FAIL", "navigation database", f"{n} stations, source: {meta.get('source', '?')}, built: {meta.get('built', '?')}")]
+    out = [Result("PASS" if n > 0 else "FAIL", "navigation database", f"{n} stations, source: {meta.get('source', '?')}, built: {meta.get('built_utc', '?')}")]
     if "synthetic" in meta.get("license", ""):
         out.append(Result("WARN", "navigation database", "this is the fictional demo database: not for navigation"))
     return out

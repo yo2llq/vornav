@@ -24,7 +24,7 @@ service on the appliance). They talk over a brokerless ZeroMQ bus; none of them 
 | `navdb` | Read-only SQLite navigation database (built from OpenAIP exports) behind a request/reply socket. |
 | `aggregator` | Keeps the newest radial per frequency, ages them out, looks up candidate stations (several stations can share a frequency), uses the Morse ident to confirm or exclude candidates. |
 | `solver` | Weighted least-squares position on the WGS-84 ellipsoid, with a chi-square consistency test, resolution of co-channel ambiguities, radio-horizon and prior-position plausibility checks, and isolation of one faulty radial when four or more are available. When it cannot decide it says "no fix". |
-| `nmea_out` | GPS emulation: RMC/GGA/GSA/VTG (optionally GLL, ZDA, PGRME) on a serial port, aligned to the second. A stale fix becomes "no fix". |
+| `nmea_out` | Serial output to the avionics: Garmin "Aviation" format (default; read by a G3X GDU channel set to "Aviation In") or NMEA 0183. Once per second, aligned to the second. A stale fix is flagged invalid; with an unverified clock nothing is sent. |
 | `aux_in` | Reads the G3X's own NMEA output: time, start-up position, altitude. Optional. |
 | `timekeeper` | Clock policy (below). |
 | `webui` | Read-only status dashboard. It only listens: it cannot change what the other modules do. |
@@ -52,7 +52,7 @@ y_i = wrap180(radial_i − azimuth_i) · d_i            H_i = [cos az_i, −sin 
 ```
 
 `σ_sys` (default 1.5°) is the VOR system error and dominates; far stations therefore count for less.
-The reported covariance is never smaller than the residuals support. The NMEA HDOP is
+The reported covariance is never smaller than the residuals support. The NMEA-format HDOP is
 `σ_horizontal / hdop_scale_m` so the avionics can judge quality.
 
 Frequencies are reused across Europe. When a frequency maps to several stations every combination is
@@ -72,15 +72,25 @@ The Raspberry Pi **software clock is the primary clock**.
    corrects it if they differ by more than ~1.5 s (the RTC counts whole seconds).
 3. **Neither** — the software clock free-runs and is reported as *unverified*.
 
-The clock counts as *trusted* for two hours after the last verification. The NMEA output uses the
-software clock in every case; `nmea.require_trusted_time = true` makes it send "no fix" instead while
-the clock is unverified. The G3X position (when valid) is also the starting position for the tuner
+The clock counts as *trusted* for two hours after the last verification. While it is not trusted the
+serial output transmits **nothing**; the dashboard still shows the computed position and time
+(`nmea.require_trusted_time = false` would transmit anyway). The G3X position (when valid) is also the starting position for the tuner
 and the solver; the dashboard shows the difference between the VOR fix and the G3X GPS.
+
+## Output to the G3X
+
+The G3X has no NMEA *input* (installation manual 190-01115-01 Rev. BA, §31.4.21 RS-232 Configuration
+Page). The RS-232 input that carries position from an external navigator is **"Aviation In"** — the
+format the older Garmin panel navigators (GPS 155XL, GNC 300XL, non-WAAS GNS) send. VOR-Fix sends that
+format: latitude/longitude, NAV-valid flag, magnetic variation (mean of the stations used), and track /
+ground speed only when `solver.publish_motion` is on. Route fields are sent as "no data"; the format
+carries no time. Per the manual (§2.5.1, §31.4.24) the G3X uses an external navigator's position as a
+**backup**, when no GDU/GPS 20A position is available, which is exactly the role of this device.
 
 ## Failure behaviour
 
 * A module that crashes or hangs is restarted by systemd (`Restart=always`, watchdog); the others carry on.
-* No fix for `stale_s` seconds → the NMEA output switches to void/"no fix" sentences. It never repeats an old position as valid.
+* No fix for `stale_s` seconds → the output flags the position invalid (Aviation: NAV flag `N` and dashes; NMEA: void sentences). It never repeats an old position as valid.
 * USB adapter unplugged → `nmea_out` reconnects by itself; the dashboard shows the fault.
 * RTL-SDR error → `sdr_capture` reports `error`, reopens the dongle on the next request.
 * Everything that can go wrong in the radio chain (no carrier, clipping, bad modulation depth) is reported with a reason; nothing is silently dropped.

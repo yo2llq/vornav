@@ -162,6 +162,9 @@ class State:
         if self.cfg.nmea.enabled:
             if nm is None or now - nm["_rx"] > 5:
                 add("err", "nmea", "no status from the output module")
+            elif nm["state"] == "suspended":
+                add("warn", "output", "serial output suspended: the clock is not verified by the G3X or the RTC "
+                    "(position and time are shown here only)")
             elif not nm["tx_ok"]:
                 add("err", "nmea", f"cannot write to {nm['port']}: {nm['error']}")
             elif nm["state"] == "nofix":

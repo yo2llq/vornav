@@ -153,3 +153,10 @@ def test_solver_service_prefers_g3x_position_and_reports_delta(cfg):
     svc.on_message("aux.state", AuxState(t_utc=0, gps_valid=False), None)
     assert svc.aux_pos is None
     svc.sub.close(); svc.pub.close(); ctx.term()
+
+
+def test_fix_carries_local_magnetic_variation():
+    r = resolve(items_for(["ALF", "BRV", "CHR"]), None, 4000, CFG, NAV)
+    f = make_fix(r, 1.0, 250.0)
+    expect = sum(S[i]["var_deg"] for i in ("ALF", "BRV", "CHR")) / 3
+    assert abs(f.mag_var_deg - expect) < 1e-9 and all(s.var_deg is not None for s in f.stations)

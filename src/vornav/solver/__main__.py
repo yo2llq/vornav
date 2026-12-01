@@ -30,14 +30,16 @@ def make_fix(res: Resolution, now: float, hdop_scale_m: float, alt_m: Optional[f
     hdop = min(99.9, max(0.5, math.hypot(s.sigma_major_m, s.sigma_minor_m) / hdop_scale_m))
     stations = [
         FixStation(id=o.sid, ident=o.ident, freq_khz=o.freq_khz, radial_true_deg=o.radial_true_deg,
-                   resid_deg=r, dist_nm=d / 1852.0, sigma_deg=sg, lat=o.lat, lon=o.lon)
+                   resid_deg=r, dist_nm=d / 1852.0, sigma_deg=sg, lat=o.lat, lon=o.lon, var_deg=o.var_deg)
         for o, r, d, sg in zip(res.used, s.resid_deg, s.dist_m, s.sigma_used_deg)
     ]
+    vars_ = [o.var_deg for o in res.used if o.var_deg is not None]
+    mag_var = sum(vars_) / len(vars_) if vars_ else None
     return Fix(
         t_utc=now, status=status, reason=reason, lat=s.lat, lon=s.lon, alt_m=alt_m,
         sigma_major_m=s.sigma_major_m, sigma_minor_m=s.sigma_minor_m, ellipse_az_deg=s.ellipse_az_deg,
         hdop=hdop, n_used=len(res.used), chi2=s.chi2, dof=s.dof,
-        meas_age_s=max((o.age_s for o in res.used), default=0.0), stations=stations,
+        meas_age_s=max((o.age_s for o in res.used), default=0.0), stations=stations, mag_var_deg=mag_var,
     )
 
 

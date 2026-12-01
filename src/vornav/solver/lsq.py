@@ -41,6 +41,7 @@ class Obs:
     sigma_deg: float  # scatter + system error (without the motion term)
     sigma_rand_deg: float = 0.1  # measurement scatter only (random part)
     age_s: float = 0.0
+    var_deg: Optional[float] = None  # station declination (east positive)
 
 
 @dataclass

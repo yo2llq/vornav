@@ -27,20 +27,42 @@ Station positions, frequencies, elevations and magnetic variations come from **O
 
 The build is atomic: a failed build never replaces a good file.
 
-## Please verify against a real export (open item)
+## Format: checked against a real export
 
-The importer is written against the documented OpenAIP layouts, tolerant of the old GeoJSON and the
-current JSON, but **three assumptions could not be checked in the development sandbox** (OpenAIP's
-schema documentation was not reachable):
+A Romanian export (`ro_nav.geojson`, GeoJSON FeatureCollection, current OpenAIP field names) was
+checked: type codes 0 DME (an ILS-DME), 2 NDB, 4 VOR-DME, 7 DVOR-DME; frequency unit 1 = kHz, 2 = MHz;
+elevation unit 0 = metres; range unit 2 = NM; `magneticDeclination` east positive (≈ +6° in Romania).
+The importer handles all of these; it reads 30 records and keeps the 11 VOR-type stations.
 
-1. the integer `type` codes (assumed 0 DME, 1 TACAN, 2 NDB, 3 VOR, 4 VOR-DME, 5 VORTAC, 6 DVOR, 7 DVOR-DME, 8 DVORTAC);
-2. the sign of `magneticDeclination` (assumed **east positive**, which is what the solver needs);
-3. the unit of `frequency.value` (assumed MHz).
+## Station declination (important for accuracy)
 
-If the report's "raw type values seen" list does not match what you expect, or the VOR count looks
-wrong, send me a small export (a few stations) and I will correct the mapping. A wrong declination sign
-shows up as a *systematic* bearing error that is twice the declination — the first ground test
-(below) catches it: compare the dashboard's radial with the one the tool predicts.
+A VOR's radials are referenced to its **station declination**, fixed when the station was aligned and
+published in the AIP (ENR 4.1). OpenAIP's `magneticDeclination` is mostly a magnetic-model value at the
+station position with many decimals (e.g. 6.5209…); it can differ from the station declination by a
+degree or two, and **every degree moves the fix by about 1 NM per 60 NM of distance**. For the stations you
+rely on, take the declination from the AIP and give it to the importer:
+
+```
+# dec.csv   (signed numbers are east positive; 5E / 2W also accepted)
+ident,freq_mhz,declination
+DVA,109.80,5E
+```
+
+```
+vornav-build-navdb --openaip ro_nav.geojson hu_nav.geojson rs_nav.geojson \
+                   --declination-overrides dec.csv --out navdb.sqlite
+```
+
+The report lists every override applied and any that matched no station. The dashboard footer shows how
+many station declinations came from the AIP.
+
+## Coverage
+
+Stations across the border are often the best ones: download the exports of all neighbouring countries
+and build one database from all files. In the Romanian file alone, western Romania is covered only by
+stations to its east (DVA, TGJ, CLJ), which gives poor geometry and short range; Hungarian and Serbian
+stations fill the west and south. Check the station list against the AIP ENR 4.1 of each country: OpenAIP
+is community-maintained and can be incomplete or out of date.
 
 ## Currency
 

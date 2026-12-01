@@ -26,8 +26,11 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any, Iterable, Iterator, Optional
 
-# Integer codes used by the current OpenAIP schema (see docs/openaip.md: verify
-# against a real export; the report prints the raw codes it encountered).
+# Integer codes used by the current OpenAIP schema.  Checked against a real export (Romania, 2026):
+# 0 DME (an ILS-DME), 2 NDB, 4 VOR-DME, 7 DVOR-DME appeared with the expected frequencies; the
+# others follow the same published enumeration.  The report prints every raw code it encountered.
+# Units seen in the same export: frequency 1 = kHz / 2 = MHz, elevation 0 = metres, range 2 = NM;
+# magneticDeclination is east positive.
 TYPE_CODES = {0: "DME", 1: "TACAN", 2: "NDB", 3: "VOR", 4: "VOR-DME", 5: "VORTAC", 6: "DVOR", 7: "DVOR-DME", 8: "DVORTAC"}
 VOR_TYPES = {"VOR", "VOR-DME", "VORTAC", "DVOR", "DVOR-DME", "DVORTAC"}
 VOR_BAND_KHZ = (108_000, 117_950)
@@ -134,10 +137,14 @@ def _freq_khz(rec: dict) -> Optional[int]:
     v = _num(raw)
     if v is None:
         return None
-    unit = str(_dig(rec, "frequency", "unit") or "").lower()
-    if unit == "khz" or v > 1000.0:  # already kHz (a VOR is 108-118 when expressed in MHz)
+    unit = str(_dig(rec, "frequency", "unit") if _dig(rec, "frequency", "unit") is not None else "").lower()
+    if unit in ("1", "khz"):  # OpenAIP unit code 1 = kHz (NDBs)
         return int(round(v))
-    return int(round(v * 1000.0))  # MHz
+    if unit in ("2", "mhz"):  # OpenAIP unit code 2 = MHz (VOR, DME, ILS)
+        return int(round(v * 1000.0))
+    if v > 1000.0:  # no unit: already kHz (a VOR is 108-118 when expressed in MHz)
+        return int(round(v))
+    return int(round(v * 1000.0))
 
 
 def _coords(rec: dict) -> Optional[tuple[float, float]]:

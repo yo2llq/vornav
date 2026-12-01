@@ -37,16 +37,16 @@ Three wires, crossed:
 
 | USB-RS232 adapter (DB9, DTE) | G3X |
 |---|---|
-| pin 3 TXD  → | RS-232 IN of the configured GDU/GSU port (NMEA/GPS input channel) |
-| pin 2 RXD  ← | RS-232 OUT of the same channel (optional: gives time, start-up position, altitude) |
+| pin 3 TXD  → | RS-232 IN of a GDU channel set to **"Aviation In"** |
+| pin 2 RXD  ← | RS-232 OUT of the same channel, set to **"Aviation In/NMEA & VHF Out"** (optional: time, start-up position, altitude) |
 | pin 5 GND | signal ground |
 
 The pin numbers on the G3X side depend on the unit and the installation; take them from the
 installation manual and the aircraft wiring. Default 9600 baud, 8N1. Use `/dev/serial/by-id/…` in
 the configuration so the name survives unplugging.
 
-**Open item:** the G3X RS-232 input formats must be checked against your unit (see
-`docs/setup.md`, section *Open items*). VOR-Fix currently emits NMEA 0183.
+The G3X has no NMEA input option; "Aviation In" (9600 baud) is the RS-232 input for an external
+navigator's position (installation manual 190-01115-01, §31.4.21).
 
 **GPIO UART alternative** (`nmea.device = "/dev/serial0"`): needs a MAX3232-type level
 shifter; enable it in `config.txt` (see `deploy/boot/config.txt.vornav`) and remove the serial console

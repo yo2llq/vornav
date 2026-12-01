@@ -47,7 +47,7 @@ def build_options(items: list[SetItem], cfg: SolverCfg) -> tuple[list[list[Obs]]
                 notes.append(f"{st.ident}: unknown magnetic variation")
                 continue
             sig = math.hypot(it.sigma_deg, cfg.sigma_sys_deg)
-            cands.append(Obs(st.id, st.ident, st.freq_khz, st.lat, st.lon, st.elev_ft, rho, sig, it.sigma_deg, it.age_s))
+            cands.append(Obs(st.id, st.ident, st.freq_khz, st.lat, st.lon, st.elev_ft, rho, sig, it.sigma_deg, it.age_s, st.var_deg))
         if cands:
             options.append(cands)
     return options, notes

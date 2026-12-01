@@ -26,18 +26,20 @@ tells you whether to continue. Parts you only do once are marked **(once)**.
 
 ### Documents to have at hand
 
-* The **G3X/G3X Touch installation manual** (Garmin 190-01115-01), RS-232 configuration section for your display (GDU 37X or 4XX) — see *Open items*, item 1.
+* The **G3X/G3X Touch installation manual** (Garmin 190-01115-01), §31.4.21 *RS-232 Configuration Page* (GDU 4XX) or Appendix H (GDU 37X).
+* The **AIP ENR 4.1** of the countries you fly in, for the station declinations (`docs/navdata.md`).
 
 ## 1. Navigation data (on the PC) **(once, then every AIRAC cycle)**
 
 ```
 git clone https://github.com/yo2llq/vornav && cd vornav
 python -m venv .venv && . .venv/bin/activate && pip install .
-vornav-build-navdb --openaip <your OpenAIP navaid exports> --out navdb.sqlite
+vornav-build-navdb --openaip <your OpenAIP navaid exports> --declination-overrides dec.csv --out navdb.sqlite
 ```
 
 Read the report (`docs/navdata.md`): station counts, the raw type codes, stations without magnetic
-variation. ✔ *Check:* the number of VOR stations is plausible for your countries.
+variation, the declination overrides applied. ✔ *Check:* the number of VOR stations is plausible for your
+countries and matches the AIP; include the neighbouring countries.
 
 ## 2. Flash and first boot **(once)**
 
@@ -94,6 +96,7 @@ Set at least:
 | Key | Value |
 |---|---|
 | `[nmea] device` | `/dev/serial/by-id/usb-FTDI_…` from step 4 |
+| `[nmea] format` | `aviation` (default) for the G3X |
 | `[aux] enabled` | `true` if the G3X's RS-232 **OUT** is wired to the adapter's RXD (time, start-up position, altitude) |
 | `[nav] initial_lat/lon` | optional: where you usually start (otherwise the first fix takes a full frequency scan) |
 | `[sdr] gain_db` | leave at 28 until the ground test |
@@ -155,9 +158,11 @@ with a known position (use the G3X or a phone GPS).
 
 ## 9. Connect to the G3X and test on the ground
 
-1. Wire the adapter to the G3X RS-232 channel (`docs/hardware.md`) and configure that channel in the G3X configuration mode (see *Open items*, item 1). The G3X configuration page shows a green check next to a COMM port that receives valid data.
-2. With the G3X in a mode that lets you inspect the GPS/position source, confirm it receives the VOR-Fix position and that it **stops** using it (flags "no fix") when you unplug the antenna: the fail-safe path matters as much as the working one.
-3. Watch the dashboard *NMEA output* card: `valid` with the stream of sentences; unplug the antenna and see it go to *no fix* after `stale_s` (5 s).
+1. Wire the adapter to a free GDU RS-232 channel (`docs/hardware.md`). In G3X configuration mode, RS-232 Configuration Page, set that channel to **"Aviation In"** — or **"Aviation In/NMEA & VHF Out"** if you also wired the G3X's TX back to VOR-Fix for time and position (`[aux] enabled = true`). The page shows a green check next to a channel that receives valid data.
+   On the Main Configuration page, highlight the *GPS1/GPS2* fields: they show which RS-232 input the G3X uses as external navigator.
+2. The G3X uses an external navigator's position only as a **backup**, when its own GPS has no position (manual §2.5.1). To see the VOR-Fix position in use, disconnect the G3X's GPS antenna on the ground (or follow the manual's procedure for selecting the external GPS source) and check the map position. Then unplug the VOR-Fix antenna: the G3X must drop the position (NAV flag) within a few seconds — the fail-safe path matters as much as the working one.
+   **Not yet verified:** whether the G3X accepts "Aviation In" position *without* the ARINC 429 "Garmin GPS" labels that a real navigator also sends. If it does not, this step shows it; tell me what the G3X displays.
+3. Watch the dashboard *Serial output* card: `valid` with the last frame; unplug the antenna and see it go to *no fix* after `stale_s` (5 s).
 
 Do not rely on the output until step 9.2 passed.
 
@@ -185,7 +190,7 @@ back every time. To change anything later: `sudo appliance-mode.sh disable`, reb
 
 * Dashboard shows *All systems OK* (or only the info items you understand).
 * SDR clipping 0 %, ≥ 3 stations tracked, solver status *ok*.
-* NMEA state `valid`; time card shows the source (G3X/RTC) and *trusted*.
+* Serial output `valid` (not *suspended*); time card shows the source (G3X/RTC) and *trusted*.
 * Navigation data date (dashboard footer) is current.
 * Remember the failure mode: no fix → the G3X must show its GPS-lost indication, never a frozen position.
 
@@ -201,19 +206,17 @@ back every time. To change anything later: `sudo appliance-mode.sh disable`, reb
 | *ambiguous: several station assignments fit equally well* | co-channel stations: wait for the Morse ident (takes a few cycles) or give `initial_lat/lon` / connect the G3X position |
 | Fix jumps by several NM | a radial is wrong: check bearing calibration, the database variation sign |
 | Margin < 2× in `vornav-doctor --bench` | `[demod] workers = 2`, or `sample_rate = 960000` |
-| NMEA `no link` / transmitting NO | wrong device; adapter unplugged (it reconnects by itself); permissions (user `vornav` must be in `dialout`) |
+| Serial output *suspended* | the clock is not verified: connect the G3X NMEA (RX line) or fix the DS3231; nothing is sent meanwhile, by design |
+| Serial output `no link` / transmitting NO | wrong device; adapter unplugged (it reconnects by itself); permissions (user `vornav` must be in `dialout`) |
 | Time card: *free-running* | no G3X time and no valid RTC: connect the G3X RX line, check the DS3231 wiring (`i2cdetect -y 1` shows `68` or `UU`) and battery |
-| G3X does not accept the position | see *Open items*, item 1 |
+| G3X does not use the position | its own GPS still has a position (backup only); channel not set to "Aviation In"; see *Open items*, item 1 |
 | Everything fine but lost after reboot | you are in appliance mode: make changes in development mode |
 
-## Open items (decisions and checks that I could not make for you)
+## Open items (checks that need your aircraft)
 
-1. **G3X input format.** The G3X documentation I could reach lists GPS sources as the GPS 20A on CAN and certified navigators on RS-232 in Garmin "Aviation" format with ARINC 429; I could not confirm that your display accepts plain NMEA 0183 as a GPS source. Check the RS-232 channel options of your GDU. If only Aviation-style formats are offered, an additional output encoder is needed (the output is isolated in `nmea_out/sentences.py`).
-2. **Port sharing.** The default shares one RS-232 port: our TX to its RX (position out), its TX to our RX (time/position in). Confirm the G3X channel can carry both, or use a second adapter and set `[aux] device`.
-3. **OpenAIP codes.** Verify the type codes, declination sign and frequency unit against a real export (`docs/navdata.md`).
-4. **Pi 3B+ speed.** Measured only on a PC; `vornav-doctor --bench` on the Pi is the first real number.
-5. **Antenna and installation** in the aircraft, and the **12/28 V supply**: not selected, installation decisions for you.
-6. **FM filter**: add only if the test shows breakthrough.
-7. **Ground speed/track** from successive fixes is implemented but off (`solver.publish_motion`); it is indicative only.
-8. **Appliance commands** (`raspi-config nonint …`) and the systemd units were written from documentation and could not be run in the development environment; step 11 verifies them.
-9. **Unverified time behaviour**: with an unverified clock the output still uses the Pi's software clock (as requested); set `nmea.require_trusted_time = true` to send "no fix" instead.
+1. **G3X acceptance of "Aviation In" without ARINC 429.** The manual's examples for external navigators pair the "Aviation In" RS-232 stream with ARINC 429 GPS labels. Whether the G3X takes the position from "Aviation In" alone is verified in step 9.2.
+2. **Port sharing.** With the G3X's NMEA wired back, the channel must be "Aviation In/NMEA & VHF Out" (one channel, both directions). The VHF tuning data on the same line is ignored by VOR-Fix.
+3. **Station declinations** from the AIP for the stations you use (`docs/navdata.md`).
+4. **Pi 3B+ speed.** Measured only on a PC; `vornav-doctor --bench` on the Pi gives the first real number.
+5. **Ground speed/track** from successive fixes is implemented but off (`solver.publish_motion`); it is indicative only.
+6. **Appliance commands** (`raspi-config nonint …`) and the systemd units were written from documentation and could not be run in the development environment; step 11 verifies them.

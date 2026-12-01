@@ -8,11 +8,12 @@ import time
 from typing import Iterable, Optional
 
 from ..store import NavDb
-from . import openaip
+from . import openaip, overrides
 
 
-def build_from_openaip(paths: Iterable[str], out_path: str, countries: Optional[set[str]] = None) -> openaip.ImportReport:
-    """Parse the files and atomically write ``out_path``.
+def build_from_openaip(paths: Iterable[str], out_path: str, countries: Optional[set[str]] = None,
+                       declination_overrides: Optional[str] = None):
+    """Parse the files and atomically write ``out_path``.  Returns (import report, override report or None).
 
     The database is built in a temporary file next to the target and then
     renamed over it, so a power loss during an update never leaves a half-written
@@ -29,6 +30,9 @@ def build_from_openaip(paths: Iterable[str], out_path: str, countries: Optional[
     for s in stations:
         unique.setdefault((s["ident"], s["freq_khz"], round(s["lat"], 4), round(s["lon"], 4)), s)
     stations = list(unique.values())
+    orep = None
+    if declination_overrides:
+        orep = overrides.apply(stations, overrides.load(declination_overrides))
 
     out_dir = os.path.dirname(os.path.abspath(out_path))
     os.makedirs(out_dir, exist_ok=True)
@@ -44,6 +48,7 @@ def build_from_openaip(paths: Iterable[str], out_path: str, countries: Optional[
             input_files=", ".join(os.path.basename(p) for p in paths),
             stations=len(stations),
             missing_variation=report.missing_variation,
+            overrides=len(orep.applied) if orep else 0,
         )
         db.commit()
         db.close()
@@ -52,4 +57,4 @@ def build_from_openaip(paths: Iterable[str], out_path: str, countries: Optional[
         if os.path.exists(tmp):
             os.unlink(tmp)
         raise
-    return report
+    return report, orep

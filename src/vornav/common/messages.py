@@ -202,6 +202,7 @@ class FixStation:
     sigma_deg: float
     lat: float = 0.0
     lon: float = 0.0
+    var_deg: Optional[float] = None
 
 
 @dataclass
@@ -221,7 +222,8 @@ class Fix:
     dof: int = 0
     meas_age_s: float = 0.0
     gs_kt: Optional[float] = None
-    trk_deg: Optional[float] = None
+    trk_deg: Optional[float] = None  # true
+    mag_var_deg: Optional[float] = None  # local magnetic variation estimate (mean of the stations used, east positive)
     stations: list[FixStation] = field(default_factory=list)
 
 
@@ -236,6 +238,7 @@ class NmeaStatus:
     time_trusted: bool = False
     last_sentences: list[str] = field(default_factory=list)
     error: str = ""
+    format: str = ""
 
 
 @dataclass

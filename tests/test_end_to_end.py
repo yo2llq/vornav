@@ -33,6 +33,7 @@ def run_chain(cfg, scenario_text, seconds, tmp_path_factory=None, n_dongles=1):
     tty.setraw(slave)
     os.set_blocking(master, False)
     cfg.nmea.device = os.ttyname(slave)
+    cfg.nmea.format = "nmea"
     cfg.timekeeper.enabled = False
     cfg.tuner.dwell_s = 2.0
     cfg.tuner.resend_after_s = 2.0

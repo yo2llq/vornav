@@ -56,27 +56,35 @@ publish_hz = 1.0
 [solver]
 sigma_sys_deg = 1.5              # VOR system error (1 sigma); ICAO accuracy is +-5 deg, typical ground stations are far better
 min_stations = 2
-hdop_scale_m = 250.0             # metres of 1-sigma position error per HDOP unit in the NMEA output
+hdop_scale_m = 250.0             # metres of 1-sigma position error per HDOP unit (NMEA format only)
 publish_motion = false           # derive ground speed / track from successive fixes (indicative only)
 
 [nmea]
+# Serial position output to the avionics (the section keeps its historical name).
 enabled = true
+# "aviation": Garmin "Aviation" RS-232 format.  The G3X has no NMEA *input*: set the GDU RS-232 channel
+#             to "Aviation In" (or "Aviation In/NMEA & VHF Out" to also get the G3X's NMEA back, see [aux]).
+# "nmea":     NMEA 0183 RMC/GGA/GSA/VTG, for other equipment.
+format = "aviation"
 device = "/dev/ttyUSB0"          # USB-RS232 adapter; prefer /dev/serial/by-id/usb-FTDI_...  Use /dev/serial0 for the GPIO UART.
-baud = 9600
+baud = 9600                      # "Aviation In" is fixed at 9600 baud
 rate_hz = 1.0
+stale_s = 5.0                    # after this many seconds without a fix the output is flagged invalid
+# true:  while neither the G3X nor the RTC has verified the clock, NOTHING is transmitted;
+#        position and time are shown on the dashboard only.
+# false: transmit anyway, using the free-running software clock.
+require_trusted_time = true
+# NMEA format only:
 sentences = ["RMC", "GGA", "GSA", "VTG"]
 talker = "GP"
 fix_quality = 6                  # GGA quality indicator (6 = estimated)
 mode_indicator = "E"             # estimated
-stale_s = 5.0                    # after this many seconds without a fix the output becomes "no fix"
-# false: use the Raspberry Pi software clock even when neither the G3X nor the RTC has verified it.
-# true:  send "no fix" instead, so an unverified date can never reach the avionics.
-require_trusted_time = false
 unknown_motion = "empty"         # empty | zero
 
 [aux]
 # The G3X's own NMEA output: optional source of time, start-up position and altitude.
-# With an empty device the same serial port as [nmea] is used (full-duplex RS-232: our TX to its RX, its TX to our RX).
+# With an empty device the same serial port as [nmea] is used (full-duplex RS-232: our TX to its RX, its TX to our RX);
+# the GDU channel must then be set to "Aviation In/NMEA & VHF Out".
 enabled = false
 device = ""
 baud = 0

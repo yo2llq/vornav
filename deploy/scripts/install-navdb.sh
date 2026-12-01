@@ -17,7 +17,7 @@ from vornav.navdb.store import NavDb
 db = NavDb(sys.argv[1]); n = db.count(); meta = db.meta(); db.close()
 if n < 1:
     sys.exit("refusing to install an empty database")
-print(f"database ok: {n} stations, source {meta.get('source', '?')}, built {meta.get('built', '?')}")
+print(f"database ok: {n} stations, source {meta.get('source', '?')}, built {meta.get('built_utc', '?')}")
 PYEOF
 
 RO=0

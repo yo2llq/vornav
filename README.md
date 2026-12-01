@@ -2,8 +2,8 @@
 
 A standalone, **supplemental** airborne navigation source. It receives several VOR transmitters at
 once with an inexpensive RTL-SDR dongle on a Raspberry Pi, looks the stations up in a database,
-computes the aircraft position from the radials, and emits it as **NMEA 0183 over RS-232**, emulating
-a GPS, for a Garmin G3X avionics suite. A web dashboard shows the status.
+computes the aircraft position from the radials, and sends it over **RS-232 in Garmin's "Aviation"
+format** (what a G3X accepts from an external navigator; NMEA 0183 is available for other equipment). A web dashboard shows the status.
 
 > **Experimental.** Not certified equipment. It must not be the only means of navigation. A VOR fix is
 > typically good to 1–3 NM.
@@ -12,7 +12,7 @@ a GPS, for a Garmin G3X avionics suite. A web dashboard shows the status.
 
 * Scans or simultaneously receives VOR channels (a 1.2 MS/s window covers several channels), demodulates the 30 Hz bearing signals and decodes the Morse ident.
 * Picks the stations with the best geometry that are within radio range, resolves co-channel (frequency reuse) ambiguities, rejects inconsistent radials.
-* Outputs RMC/GGA/GSA/VTG with an honest quality (HDOP from the real error ellipse), and "no fix" when it cannot give a trustworthy position — it never repeats an old position as valid.
+* Flags the output invalid when it cannot give a trustworthy position — it never repeats an old position as valid — and transmits nothing at all while the clock is unverified (the dashboard still shows the position and time).
 * Optionally reads the G3X's own NMEA for time, a start-up position and altitude; keeps a DS3231 real-time clock calibrated from it.
 * Runs as an **appliance**: read-only root filesystem, hardware watchdog, all modules supervised by systemd.
 

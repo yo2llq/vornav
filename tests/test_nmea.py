@@ -99,6 +99,7 @@ def test_nmea_out_writes_on_serial_and_goes_void_when_stale(cfg):
     os.set_blocking(master, False)
     cfg.timekeeper.enabled = False
     cfg.nmea.device = path
+    cfg.nmea.format = "nmea"
     cfg.nmea.stale_s = 1.0
     ctx = zmq.Context()
     svc = NmeaOut(cfg, ctx=ctx)
@@ -143,21 +144,42 @@ def test_nmea_out_writes_on_serial_and_goes_void_when_stale(cfg):
 
 def test_nmea_out_untrusted_time_policy(cfg):
     ctx = zmq.Context()
-    cfg.nmea.require_trusted_time = True
+    fix = Fix(t_utc=1.0, status="ok", lat=45.0, lon=21.0, hdop=2.0, n_used=3)
+    # default: an unverified clock suspends the output completely
     s = NmeaOut(cfg, ctx=ctx, port=Port("/dev/null", 9600))
-    s.fix = Fix(t_utc=1.0, status="ok", lat=45.0, lon=21.0, hdop=2.0, n_used=3)
-    s.fix_rx = time.time()
-    s.time_trusted = False
+    s.fix, s.fix_rx, s.time_trusted = fix, time.time(), False
     snap, state, why = s.snapshot(UTC, time.time())
-    assert not snap.valid and snap.utc is None and "time" in why
+    assert snap is None and state == "suspended" and "clock" in why
+    s.time_trusted = True
+    snap, state, _ = s.snapshot(UTC, time.time())
+    assert snap.valid and state == "valid"
     cfg.nmea.require_trusted_time = False
     s2 = NmeaOut(cfg, ctx=ctx, port=Port("/dev/null", 9600))
-    s2.fix, s2.fix_rx, s2.time_trusted = s.fix, time.time(), False
+    s2.fix, s2.fix_rx, s2.time_trusted = fix, time.time(), False
     snap, state, why = s2.snapshot(UTC, time.time())
     assert snap.valid and snap.utc == UTC and state == "valid"
     for x in (s, s2):
         x.on_stop(); x.sub.close(); x.pub.close()
     ctx.term()
+
+
+def test_suspended_output_writes_nothing(cfg):
+    master, slave, path = open_pty()
+    os.set_blocking(master, False)
+    cfg.nmea.device = path
+    ctx = zmq.Context()
+    svc = NmeaOut(cfg, ctx=ctx)  # timekeeper enabled, no time status yet -> not trusted
+    svc.fix, svc.fix_rx = Fix(t_utc=1.0, status="ok", lat=45.0, lon=21.0, n_used=3), time.time()
+    for _ in range(3):
+        svc.next_emit = 0.0
+        svc.on_tick(time.time())
+    try:
+        got = os.read(master, 4096)
+    except BlockingIOError:
+        got = b""
+    assert got == b"" and svc.state == "suspended" and svc.status == "ok"
+    svc.on_stop(); svc.sub.close(); svc.pub.close(); ctx.term()
+    os.close(master); os.close(slave)
 
 
 def test_aux_in_reads_g3x_from_pty(cfg):
