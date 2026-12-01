@@ -29,6 +29,7 @@ T_NMEA_STATUS = "nmea.status"
 T_AUX_STATE = "aux.state"
 T_AUX_TIME = "aux.time"
 T_TIME_STATUS = "time.status"
+T_DECL_CAL = "cal.decl"
 
 
 # ------------------------------------------------------------------ system
@@ -167,6 +168,7 @@ class StationRef:
     aligned_true_north: bool = False
     range_nm: float = 0.0
     country: str = ""
+    var_source: str = ""  # where var_deg came from (openaip, ourairports, aip, inflight, ...)
 
 
 @dataclass
@@ -282,6 +284,29 @@ class TimeStatus:
     note: str = ""
 
 
+@dataclass
+class DeclEstimate:
+    id: int
+    ident: str
+    freq_khz: int
+    db_var_deg: Optional[float]
+    db_var_source: str
+    est_var_deg: float  # station declination that fits the G3X GPS positions (east positive)
+    spread_deg: float  # robust 1-sigma scatter of the individual estimates
+    n: int
+    mean_dist_nm: float
+
+
+@dataclass
+class DeclCal:
+    """In-flight station declination calibration against the G3X GPS position."""
+
+    t_utc: float
+    items: list[DeclEstimate] = field(default_factory=list)
+    samples: int = 0
+    note: str = ""
+
+
 TOPICS: dict[str, type] = {
     T_HEARTBEAT: Heartbeat,
     T_TUNE_CMD: TuneCmd,
@@ -297,6 +322,7 @@ TOPICS: dict[str, type] = {
     T_AUX_STATE: AuxState,
     T_AUX_TIME: AuxTime,
     T_TIME_STATUS: TimeStatus,
+    T_DECL_CAL: DeclCal,
 }
 
 

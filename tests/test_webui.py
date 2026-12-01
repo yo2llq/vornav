@@ -104,3 +104,18 @@ def test_service_collects_from_bus(cfg):
     svc.stop(); th.join(5)
     assert svc.state.snapshot()["fix"]["lat"] == 45.0
     pub.close(); ctx.term()
+
+
+def test_declination_csv_endpoint(cfg):
+    from vornav.common.messages import T_DECL_CAL, DeclCal, DeclEstimate
+
+    st = State(cfg)
+    c = TestClient(make_app(st))
+    assert c.get("/api/declinations.csv").status_code == 404
+    st.update(T_DECL_CAL, DeclCal(t_utc=time.time(), samples=80, items=[
+        DeclEstimate(1, "BRV", 114300, 5.5, "openaip", 2.5, 0.2, 80, 60.0),
+        DeclEstimate(2, "CHR", 116100, 4.9, "openaip", 4.8, 2.0, 80, 50.0)]))
+    r = c.get("/api/declinations.csv")
+    assert r.status_code == 200 and "inflight" in r.headers["content-disposition"]
+    assert "BRV,114.30,2.5,80" in r.text and "CHR,116.10,,80" in r.text  # scatter too large: no value
+    assert c.get("/api/state").json()["decl"]["samples"] == 80

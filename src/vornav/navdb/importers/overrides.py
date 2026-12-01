@@ -29,8 +29,10 @@ class OverrideReport:
     unmatched: list[str] = field(default_factory=list)
     ambiguous: list[str] = field(default_factory=list)
 
+    label: str = ""
+
     def summary(self) -> str:
-        s = f"station declination overrides applied: {len(self.applied)}"
+        s = f"station declination overrides applied{' from ' + self.label if self.label else ''}: {len(self.applied)}"
         if self.applied:
             s += " (" + ", ".join(self.applied) + ")"
         if self.unmatched:
@@ -70,7 +72,7 @@ def load(path: str) -> list[tuple[str, Optional[int], float]]:
     return rows
 
 
-def apply(stations: list[dict], rows: list[tuple[str, Optional[int], float]]) -> OverrideReport:
+def apply(stations: list[dict], rows: list[tuple[str, Optional[int], float]], source: str = "aip") -> OverrideReport:
     rep = OverrideReport()
     for ident, freq, dec in rows:
         hits = [s for s in stations if s["ident"] == ident and (freq is None or s["freq_khz"] == freq)]
@@ -82,6 +84,6 @@ def apply(stations: list[dict], rows: list[tuple[str, Optional[int], float]]) ->
         else:
             old = hits[0]["var_deg"]
             hits[0]["var_deg"] = dec
-            hits[0]["var_source"] = "aip"
+            hits[0]["var_source"] = source
             rep.applied.append(f"{label} {old if old is None else round(old, 2)} -> {dec:g}")
     return rep

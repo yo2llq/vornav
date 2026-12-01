@@ -251,6 +251,7 @@ def parse_records(records: Iterable[dict], report: ImportReport, countries: Opti
                 "lon": pos[1],
                 "elev_ft": round(_elev_ft(rec), 1),
                 "var_deg": var,
+                "var_source": "openaip" if var is not None else "",
                 "aligned_true_north": aligned,
                 "range_nm": _range_nm(rec),
                 "country": country,

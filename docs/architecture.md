@@ -77,6 +77,13 @@ serial output transmits **nothing**; the dashboard still shows the computed posi
 (`nmea.require_trusted_time = false` would transmit anyway). The G3X position (when valid) is also the starting position for the tuner
 and the solver; the dashboard shows the difference between the VOR fix and the G3X GPS.
 
+## Station declination calibration
+
+With the G3X GPS available, the solver also compares every radial with the bearing from the station to
+the GPS position and accumulates, per station, the declination that fits (median and robust scatter).
+The dashboard shows it next to the database value and offers it as a `--declination-overrides` file,
+so the database can be corrected after a flight. The calibration never changes the running solution.
+
 ## Output to the G3X
 
 The G3X has no NMEA *input* (installation manual 190-01115-01 Rev. BA, §31.4.21 RS-232 Configuration

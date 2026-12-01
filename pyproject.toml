@@ -25,6 +25,7 @@ dev = ["pytest>=8", "pytest-timeout>=2.3", "pynmea2>=1.19", "httpx>=0.27"]
 
 [project.scripts]
 vornav-build-navdb = "vornav.navdb.importers.cli:main"
+vornav-declination-template = "vornav.navdb.importers.template:main"
 vornav-check-config = "vornav.common.config:check_main"
 vornav-units = "vornav.tools.units:main"
 vornav-dev = "vornav.tools.dev:main"

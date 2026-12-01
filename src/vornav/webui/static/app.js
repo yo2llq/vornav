@@ -124,9 +124,10 @@ function render(s) {
     ["Uptime", dur(v.uptime_s)]]);
 
   modules(s);
+  decl(s);
   const nd = s.navdata || {};
   $("foot").textContent = "Supplemental navigation aid — not approved for primary navigation." +
-    (nd.source ? ` Navigation data: ${nd.source}${nd.license ? " — " + nd.license : ""}${nd.overrides ? ", " + nd.overrides + " station declination(s) from the AIP" : ""}${nd.built_utc ? ", built " + nd.built_utc.slice(0, 10) : ""}.` : "");
+    (nd.source ? ` Navigation data: ${nd.source}${nd.license ? " — " + nd.license : ""}${nd.declination_sources ? "; station declinations: " + nd.declination_sources : ""}${nd.built_utc ? ", built " + nd.built_utc.slice(0, 10) : ""}.` : "");
 }
 
 function stations(s, fx) {
@@ -150,6 +151,23 @@ function stations(s, fx) {
   }
   $("stcount").textContent = `${s.radials.length} tracked` + (fx ? `, ${fx.n_used} in the fix` : "");
   $("rejects").textContent = s.rejects.length ? "Not usable: " + s.rejects.map((x) => `${(x.freq_khz / 1000).toFixed(2)} (${x.reason})`).join(", ") : "";
+}
+
+function decl(s) {
+  const tb = $("decl").tBodies[0]; tb.replaceChildren();
+  const d = s.decl;
+  $("declnote").textContent = d ? `${d.samples} samples${d.note ? " — " + d.note : ""}` : "no data (needs the G3X GPS on the aux input)";
+  if (!d) return;
+  for (const e of d.items) {
+    const diff = e.db_var_deg == null ? null : e.est_var_deg - e.db_var_deg;
+    const tr = el("tr");
+    [e.ident, (e.freq_khz / 1000).toFixed(2),
+     e.db_var_deg == null ? "—" : `${f(e.db_var_deg, 1, "°")} (${e.db_var_source || "?"})`,
+     f(e.est_var_deg, 1, "°"), diff == null ? "—" : (diff >= 0 ? "+" : "") + f(diff, 1, "°"),
+     f(e.spread_deg, 2, "°"), String(e.n), f(e.mean_dist_nm, 0, " NM")].forEach((c) => tr.append(el("td", {}, c)));
+    if (diff != null && Math.abs(diff) >= 1 && e.n >= 30) tr.style.color = "var(--warn)";
+    tb.append(tr);
+  }
 }
 
 function modules(s) {

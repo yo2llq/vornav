@@ -173,6 +173,9 @@ at several altitudes; record (screenshots, notes) the *VOR − GPS* difference, 
 number of stations, and any clipping. Typical: 1–3 NM, worse near the edge of reception, over
 mountains, and within ~10 NM of a station (cone of confusion).
 
+Also download the *in-flight declination* file from the dashboard after the flight and rebuild the
+database with it (`docs/navdata.md`, *Workflow*).
+
 ## 11. Appliance mode **(once, after everything works)**
 
 ```

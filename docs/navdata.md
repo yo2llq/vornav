@@ -36,28 +36,48 @@ The importer handles all of these; it reads 30 records and keeps the 11 VOR-type
 
 ## Station declination (important for accuracy)
 
-A VOR's radials are referenced to its **station declination**, fixed when the station was aligned and
-published in the AIP (ENR 4.1). OpenAIP's `magneticDeclination` is mostly a magnetic-model value at the
-station position with many decimals (e.g. 6.5209…); it can differ from the station declination by a
-degree or two, and **every degree moves the fix by about 1 NM per 60 NM of distance**. For the stations you
-rely on, take the declination from the AIP and give it to the importer:
+A VOR's radials are referenced to its **station declination**, fixed when the station was last aligned
+and published in the AIP (ENR 4.1). **Every degree of error moves the fix by about 1 NM per 60 NM of
+distance.** There is no single free, current, Europe-wide dataset of station declinations, so VOR-Fix
+combines three sources, lowest to highest priority:
 
-```
-# dec.csv   (signed numbers are east positive; 5E / 2W also accepted)
-ident,freq_mhz,declination
-DVA,109.80,5E
-```
+| Source | What it is | Quality |
+|---|---|---|
+| OpenAIP `magneticDeclination` | mostly a magnetic-model value for recent years (many decimals); some stations hand-edited to whole degrees | right for recently realigned stations; off by the drift since alignment for the others |
+| AIP ENR 4.1 | the official value ("MAG: 5°E (2022)") | authoritative; must be read per country and AIRAC cycle |
+| **In-flight calibration** | VOR-Fix compares each radial with the G3X GPS position and measures the declination the station is really aligned to | automatic, current, and includes this receiver's own bias |
 
-```
-vornav-build-navdb --openaip ro_nav.geojson hu_nav.geojson rs_nav.geojson \
-                   --declination-overrides dec.csv --out navdb.sqlite
-```
+Checked: the Czech eAIP (AIRAC 2026-08-06) gives BNO 5°E, NER 4°E, OTA 6°E, OKL 5°E, VOZ 5°E,
+all realigned 2021–2024 and within 0.7° of OpenAIP. OurAirports' `slaved_variation_deg` (public
+domain) is available as an option (`--ourairports download`), but its values are years old: for many
+stations it says 2–4° less than OpenAIP, and where the AIP was checked, OpenAIP was the closer one. Use
+it only as a hint for stations you cannot check in the AIP.
 
-Rows with an empty `declination` are ignored, so a template listing every station (extra columns such as
-name and country are allowed) can be filled in gradually.
+### Workflow
 
-The report lists every override applied and any that matched no station. The dashboard footer shows how
-many station declinations came from the AIP.
+1. Build the database and a template listing every station:
+
+   ```
+   vornav-build-navdb --openaip *_nav.geojson --out navdb.sqlite
+   vornav-declination-template --navdb navdb.sqlite --ourairports download --out station-declinations.csv
+   ```
+
+2. Fill the `declination` column from the AIPs (5E, 2.5W or signed numbers, east positive; empty rows are
+   ignored). The template shows the database value and the OurAirports value for reference.
+3. **Fly with the G3X NMEA connected** (`[aux] enabled = true`). The dashboard card *Station declination,
+   measured in flight* fills up; after the flight download the file (*Download as override file*).
+   Only stations with at least 30 samples and less than 1° scatter carry a value. A difference that is the
+   same on every station is a receiver bias: correct it with `[demod] cal_offset_deg` instead.
+4. Rebuild with both files; later files win:
+
+   ```
+   vornav-build-navdb --openaip *_nav.geojson \
+       --declination-overrides station-declinations.csv \
+       --declination-overrides inflight-declinations-20261215-1030.csv --out navdb.sqlite
+   ```
+
+The report lists every value applied; the database records where each declination came from
+(`openaip`, `ourairports`, `aip`, `inflight`), and the dashboard shows it per station.
 
 ## Coverage
 

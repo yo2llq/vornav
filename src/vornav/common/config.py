@@ -115,6 +115,9 @@ class SolverCfg:
     speed_window_s: float = 120.0
     speed_min_span_s: float = 60.0
     stale_publish_s: float = 2.0  # publish an explicit "no fix" when no radials arrive for this long
+    # Compare every radial with the G3X GPS position to measure each station's declination in flight
+    # (shown on the dashboard, downloadable as a --declination-overrides file). Needs [aux] enabled.
+    declination_calibration: bool = True
 
 
 @dataclass

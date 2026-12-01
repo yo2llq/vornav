@@ -11,14 +11,15 @@ from typing import Iterable, Optional
 from ..common.geo import NM, inverse
 from ..common.messages import StationRef
 
-SCHEMA_VERSION = 1
-_COLUMNS = "id, ident, name, type, freq_khz, lat, lon, elev_ft, var_deg, aligned_true_north, range_nm, country"
+SCHEMA_VERSION = 2
+_COLUMNS = "id, ident, name, type, freq_khz, lat, lon, elev_ft, var_deg, aligned_true_north, range_nm, country, var_source"
 
 
 def _row_to_station(row) -> StationRef:
     return StationRef(
         id=row[0], ident=row[1], name=row[2], type=row[3], freq_khz=row[4], lat=row[5], lon=row[6],
         elev_ft=row[7], var_deg=row[8], aligned_true_north=bool(row[9]), range_nm=row[10], country=row[11],
+        var_source=row[12] or "",
     )
 
 
@@ -61,11 +62,12 @@ class NavDb:
         for s in stations:
             cur = self.con.execute(
                 "INSERT INTO stations (source, ext_id, ident, name, type, freq_khz, lat, lon, elev_ft, var_deg,"
-                " aligned_true_north, range_nm, country) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                " aligned_true_north, range_nm, country, var_source) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     s["source"], s.get("ext_id"), s["ident"], s.get("name", ""), s["type"], int(s["freq_khz"]),
                     float(s["lat"]), float(s["lon"]), float(s.get("elev_ft", 0.0)), s.get("var_deg"),
                     1 if s.get("aligned_true_north") else 0, float(s.get("range_nm", 0.0)), s.get("country", ""),
+                    s.get("var_source") or (s.get("source", "") if s.get("var_deg") is not None else ""),
                 ),
             )
             sid = cur.lastrowid
@@ -136,6 +138,9 @@ class NavDb:
                 found.append((dist, st))
         found.sort(key=lambda t: t[0])
         return [st for _, st in found[:limit]]
+
+    def all_stations(self) -> list[StationRef]:
+        return [_row_to_station(r) for r in self.con.execute(f"SELECT {_COLUMNS} FROM stations ORDER BY id")]
 
     def all_frequencies(self) -> list[int]:
         return [r[0] for r in self.con.execute("SELECT DISTINCT freq_khz FROM stations ORDER BY freq_khz")]

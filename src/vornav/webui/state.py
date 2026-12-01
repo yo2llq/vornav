@@ -12,7 +12,7 @@ from typing import Any, Optional
 
 from ..common.config import Config
 from ..common.dcutil import to_dict
-from ..common.messages import (T_AUX_STATE, T_CAP_STATUS, T_FIX, T_HEARTBEAT, T_NMEA_STATUS, T_RADIAL, T_REJECT,
+from ..common.messages import (T_AUX_STATE, T_CAP_STATUS, T_DECL_CAL, T_FIX, T_HEARTBEAT, T_NMEA_STATUS, T_RADIAL, T_REJECT,
                                T_SPECTRUM, T_TIME_STATUS, T_TUNE_PLAN, T_VOR_SET)
 
 # modules without which no position can be produced
@@ -82,11 +82,12 @@ class State:
         self.spec: dict[str, dict] = {}
         self.radials: dict[int, dict] = {}
         self.rejects: dict[int, dict] = {}
-        self.latest: dict[str, Optional[dict]] = {"plan": None, "set": None, "fix": None, "nmea": None, "aux": None, "time": None}
+        self.latest: dict[str, Optional[dict]] = {"plan": None, "set": None, "fix": None, "nmea": None, "aux": None, "time": None, "decl": None}
         self.vitals: dict = {}
         self.vitals_t = 0.0
         self.t0 = time.time()
         self.fix_history: list = []
+        self.decl_msg = None
 
     # ------------------------------------------------------------ ingest
     def update(self, topic: str, msg: Any, now: Optional[float] = None) -> None:
@@ -120,6 +121,9 @@ class State:
                 self.latest["aux"] = d
             elif topic == T_TIME_STATUS:
                 self.latest["time"] = d
+            elif topic == T_DECL_CAL:
+                self.latest["decl"] = d
+                self.decl_msg = msg
 
     # ------------------------------------------------------------ output
     def modules(self, now: float) -> list[dict]:
@@ -214,6 +218,7 @@ class State:
                 "nmea": self.latest["nmea"],
                 "aux": self.latest["aux"],
                 "time": self.latest["time"],
+                "decl": self.latest["decl"],
                 "track": [(t, la, lo) for t, la, lo in self.fix_history[-60:]],
                 "system": self.vitals,
                 "navdata": nav_meta,

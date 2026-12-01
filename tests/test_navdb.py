@@ -238,7 +238,7 @@ def test_current_geojson_export_layout_and_units(tmp_path):
     f.write_text(json.dumps(fc))
     out = tmp_path / "db.sqlite"
     report, orep = build_from_openaip([str(f)], str(out))
-    assert report.kept == 2 and report.kept_types == {"DVOR-DME": 1, "VOR-DME": 1} and orep is None
+    assert report.kept == 2 and report.kept_types == {"DVOR-DME": 1, "VOR-DME": 1} and orep == []
     db = NavDb(str(out))
     a = db.by_freq(109800)[0]
     assert a.ident == "AAA" and abs(a.elev_ft - 243 / 0.3048) < 0.2 and abs(a.var_deg - 6.123456) < 1e-9
@@ -262,7 +262,59 @@ def test_declination_overrides(tmp_path, capsys):
     out = tmp_path / "db.sqlite"
     rc = cli.main(["--openaip", str(f), "--out", str(out), "--declination-overrides", str(csvf)])
     text = capsys.readouterr().out
-    assert rc == 0 and "applied: 1" in text and "ZZZ" in text and "several stations" in text
+    assert rc == 0 and "dec.csv: 1" in text and "ZZZ" in text and "several stations" in text
     db = NavDb(str(out))
     assert db.by_freq(109800)[0].var_deg == 5.0 and abs(db.by_freq(113100)[0].var_deg - 6.123456) < 1e-9
-    assert db.meta()["overrides"] == "1"
+    assert "aip=1" in db.meta()["declination_sources"] and db.by_freq(109800)[0].var_source == "aip"
+    assert db.by_freq(113100)[0].var_source == "openaip"
+
+
+def test_ourairports_slaved_variation_and_priority(tmp_path, capsys):
+    from vornav.navdb.importers import cli
+
+    fc = {"type": "FeatureCollection", "features": [_feature("AAA", 7, "109.800", 2, 22.9, 45.8, dec=5.8),
+                                                    _feature("BBB", 4, "112.200", 2, 25.7, 44.5, dec=6.0),
+                                                    _feature("CCC", 4, "113.300", 2, 20.0, 47.0, dec=4.9)]}
+    f = tmp_path / "n.geojson"
+    f.write_text(json.dumps(fc))
+    oa = tmp_path / "navaids.csv"
+    hdr = "id,filename,ident,name,type,frequency_khz,latitude_deg,longitude_deg,elevation_ft,iso_country,dme_frequency_khz,dme_channel,dme_latitude_deg,dme_longitude_deg,dme_elevation_ft,slaved_variation_deg,magnetic_variation_deg,usageType,power,associated_airport\n"
+    oa.write_text(hdr
+                  + "1,x,AAA,Alfa,VOR-DME,109800,45.8001,22.9001,0,XX,,,,,,2.007,3.4,BOTH,HIGH,\n"      # applied
+                  + "2,x,AAA,Far,VOR-DME,109800,10.0,10.0,0,YY,,,,,,9.0,9.0,BOTH,HIGH,\n"              # other continent
+                  + "3,x,BBB,Bravo,VOR-DME,112200,44.5,25.7,0,XX,,,,,,,4.1,BOTH,HIGH,\n"               # no value
+                  + "4,x,CCC,Wrong freq,VOR,113000,47.0,20.0,0,XX,,,,,,1.0,1.0,BOTH,HIGH,\n")          # no match
+    aip = tmp_path / "aip.csv"
+    aip.write_text("ident,freq_mhz,declination\nBBB,112.20,3E\n")
+    out = tmp_path / "db.sqlite"
+    rc = cli.main(["--openaip", str(f), "--out", str(out), "--ourairports", str(oa), "--declination-overrides", str(aip)])
+    text = capsys.readouterr().out
+    assert rc == 0 and "1 applied, 1 matched without a value, 1 not found" in text and "AAA/109.80 +5.8->+2.0" in text
+    db = NavDb(str(out))
+    a, b, c = db.by_freq(109800)[0], db.by_freq(112200)[0], db.by_freq(113300)[0]
+    assert (a.var_deg, a.var_source) == (2.0, "ourairports")
+    assert (b.var_deg, b.var_source) == (3.0, "aip")
+    assert (c.var_deg, c.var_source) == (4.9, "openaip")
+
+
+def test_declination_template(tmp_path):
+    import csv as csvmod
+
+    from vornav.navdb.importers import template
+
+    fc = {"type": "FeatureCollection", "features": [_feature("AAA", 7, "109.800", 2, 22.9, 45.8, dec=5.8),
+                                                    _feature("BBB", 4, "112.200", 2, 25.7, 44.5, dec=6.0)]}
+    f = tmp_path / "n.geojson"
+    f.write_text(json.dumps(fc))
+    out = tmp_path / "db.sqlite"
+    build_from_openaip([str(f)], str(out))
+    oa = tmp_path / "navaids.csv"
+    oa.write_text("ident,type,frequency_khz,latitude_deg,longitude_deg,slaved_variation_deg\nAAA,VOR-DME,109800,45.8,22.9,3.007\n")
+    t = tmp_path / "t.csv"
+    assert template.main(["--navdb", str(out), "--ourairports", str(oa), "--out", str(t)]) == 0
+    rows = list(csvmod.DictReader(ln for ln in t.read_text().splitlines() if not ln.startswith("#")))
+    a = next(r for r in rows if r["ident"] == "AAA")
+    assert a["declination"] == "" and a["ourairports_declination"] == "3.0" and a["database_source"] == "openaip"
+    # the untouched template changes nothing when used as an override file
+    rep, decs = build_from_openaip([str(f)], str(tmp_path / "db2.sqlite"), None, [str(t)])
+    assert decs[0].applied == []

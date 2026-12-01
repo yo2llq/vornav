@@ -1,5 +1,5 @@
 -- VOR-Fix navigation database (SQLite).  Read-only at run time.
-PRAGMA user_version = 1;
+PRAGMA user_version = 2;
 
 CREATE TABLE meta (
     key   TEXT PRIMARY KEY,
@@ -17,7 +17,8 @@ CREATE TABLE stations (
     lat                REAL    NOT NULL,            -- WGS-84 degrees
     lon                REAL    NOT NULL,
     elev_ft            REAL    NOT NULL DEFAULT 0,
-    var_deg            REAL,                        -- station magnetic variation, east positive; NULL = unknown
+    var_deg            REAL,                        -- station declination, east positive; NULL = unknown
+    var_source         TEXT    NOT NULL DEFAULT '', -- where var_deg came from: openaip | ourairports | aip | inflight | ...
     aligned_true_north INTEGER NOT NULL DEFAULT 0,  -- 1: radials are referenced to true north
     range_nm           REAL    NOT NULL DEFAULT 0,
     country            TEXT    NOT NULL DEFAULT ''

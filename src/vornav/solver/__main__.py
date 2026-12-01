@@ -8,9 +8,10 @@ from typing import Any, Optional
 
 from ..common.config import Config
 from ..common.geo import inverse
-from ..common.messages import T_AUX_STATE, T_FIX, T_VOR_SET, AuxState, Fix, FixStation, VorSet
+from ..common.messages import T_AUX_STATE, T_DECL_CAL, T_FIX, T_VOR_SET, AuxState, Fix, FixStation, VorSet
 from ..common.service import Service, run_module
 from .ambiguity import Resolution, resolve
+from .calibration import DeclinationCalibrator
 from .motion import MotionEstimator
 
 FT_PER_M = 1.0 / 0.3048
@@ -58,6 +59,8 @@ class SolverService(Service):
         self.gps_delta_m: Optional[float] = None  # VOR fix minus G3X GPS (validation aid)
         self.counts = {"ok": 0, "degraded": 0, "none": 0}
         self.last_reason = ""
+        self.calib = DeclinationCalibrator(cfg.nav.max_range_nm + 50.0)
+        self.last_cal_pub = 0.0
 
     def prior(self, now: float) -> Optional[tuple[float, float]]:
         if self.aux_pos is not None and now - self.aux_t < 10.0:
@@ -81,6 +84,8 @@ class SolverService(Service):
         if isinstance(msg, AuxState):
             if msg.gps_valid and msg.lat is not None and msg.lon is not None:
                 self.aux_pos, self.aux_t = (msg.lat, msg.lon), now
+                if self.cfg.solver.declination_calibration:
+                    self.calib.add_gps(now, msg.lat, msg.lon)
                 if msg.alt_m is not None:
                     self.alt_m, self.alt_t = msg.alt_m, now
             else:
@@ -90,6 +95,8 @@ class SolverService(Service):
             self.process(msg, now)
 
     def process(self, vs: VorSet, now: float) -> Fix:
+        if self.cfg.solver.declination_calibration:
+            self.calib.add_set(vs.items)
         res = resolve(vs.items, self.prior(now), self.altitude_ft(now), self.cfg.solver, self.cfg.nav)
         fix = make_fix(res, now, self.cfg.solver.hdop_scale_m,
                        self.alt_m if self.alt_m is not None and now - self.alt_t < 10.0 else None)
@@ -109,6 +116,9 @@ class SolverService(Service):
         return fix
 
     def on_tick(self, now: float) -> None:
+        if self.cfg.solver.declination_calibration and self.calib.samples and now - self.last_cal_pub >= 5.0:
+            self.last_cal_pub = now
+            self.publish(T_DECL_CAL, self.calib.result(now))
         if now - self.last_pub > self.cfg.solver.stale_publish_s:
             self.last_pub = now
             self.counts["none"] += 1
@@ -116,7 +126,7 @@ class SolverService(Service):
             self.publish(T_FIX, Fix(t_utc=now, status="none", reason="no radials received"))
 
     def info(self) -> dict:
-        return {"fixes": dict(self.counts), "reason": self.last_reason, "gps_delta_m": self.gps_delta_m,
+        return {"fixes": dict(self.counts), "reason": self.last_reason, "gps_delta_m": self.gps_delta_m, "decl_samples": self.calib.samples,
                 "have_prior": self.prior(time.time()) is not None}
 
 

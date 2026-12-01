@@ -190,6 +190,9 @@ class SimSource(Source):
         self.amp_ref = float(sc.get("amp_at_50nm", 0.06))
         self.speed = max(dongle.sim_speed, 0.01)
         self.seed = int(sc.get("seed", 1))
+        # [true_declination] IDENT = degrees: the station's real alignment when it differs from the
+        # database (to test declination errors and their in-flight calibration)
+        self.true_dec = {k.upper(): float(v) for k, v in sc.get("true_declination", {}).items()}
         self.t_origin = time.time()
         self.stations = NavDb(cfg.nav.db_path).near(self.lat0, self.lon0, 400.0, limit=2000)
         self.pending = None
@@ -224,7 +227,8 @@ class SimSource(Source):
             dist_nm = dist / geo.NM
             if dist_nm > geo.radio_horizon_nm(self.alt_ft, st.elev_ft) or dist_nm < 0.3:
                 continue
-            mag = geo.mag_radial_from_true(az_sta_to_ac, st.var_deg or 0.0, st.aligned_true_north)
+            dec = self.true_dec.get(st.ident.upper(), st.var_deg or 0.0)
+            mag = geo.mag_radial_from_true(az_sta_to_ac, dec, st.aligned_true_north)
             amp = min(0.3, self.amp_ref * 50.0 / max(dist_nm, 5.0))
             period = 10.0
             sts.append(SimStation(off, mag, amp=amp, ident=st.ident, ident_period_s=period,

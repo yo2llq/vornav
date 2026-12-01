@@ -38,6 +38,15 @@
     <div id="rejects" class="muted"></div>
   </section>
 
+  <section class="card wide">
+    <h2>Station declination, measured in flight <span class="muted" id="declnote"></span></h2>
+    <div class="scroll"><table id="decl"><thead><tr>
+      <th>Station</th><th>Freq</th><th>Database</th><th>Measured</th><th>Difference</th><th>Scatter</th><th>Samples</th><th>Mean dist</th>
+    </tr></thead><tbody></tbody></table></div>
+    <div class="muted">Compares every radial with the G3X GPS position. A difference on <em>every</em> station is a receiver bias, not the stations.
+      <a href="/api/declinations.csv">Download as override file</a> (rows with ≥ 30 samples and ≤ 1° scatter carry a value).</div>
+  </section>
+
   <section class="card">
     <h2>Serial output <span id="nmeastate" class="pill small"></span></h2>
     <dl id="nmeadetail"></dl>

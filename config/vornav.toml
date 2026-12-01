@@ -58,6 +58,7 @@ sigma_sys_deg = 1.5              # VOR system error (1 sigma); ICAO accuracy is 
 min_stations = 2
 hdop_scale_m = 250.0             # metres of 1-sigma position error per HDOP unit (NMEA format only)
 publish_motion = false           # derive ground speed / track from successive fixes (indicative only)
+declination_calibration = true   # measure station declinations against the G3X GPS (needs [aux] enabled)
 
 [nmea]
 # Serial position output to the avionics (the section keeps its historical name).

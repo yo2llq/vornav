@@ -12,14 +12,14 @@ import time
 from typing import Any, Optional
 
 from ..common.config import Config
-from ..common.messages import (T_AUX_STATE, T_CAP_STATUS, T_FIX, T_HEARTBEAT, T_NMEA_STATUS, T_RADIAL, T_REJECT,
+from ..common.messages import (T_AUX_STATE, T_CAP_STATUS, T_DECL_CAL, T_FIX, T_HEARTBEAT, T_NMEA_STATUS, T_RADIAL, T_REJECT,
                                T_SPECTRUM, T_TIME_STATUS, T_TUNE_PLAN, T_VOR_SET)
 from ..common.service import Service, run_module
 from .state import State
 
 STATIC = os.path.join(os.path.dirname(__file__), "static")
 TOPICS = [T_HEARTBEAT, T_CAP_STATUS, T_SPECTRUM, T_RADIAL, T_REJECT, T_TUNE_PLAN, T_VOR_SET, T_FIX,
-          T_NMEA_STATUS, T_AUX_STATE, T_TIME_STATUS]
+          T_NMEA_STATUS, T_AUX_STATE, T_TIME_STATUS, T_DECL_CAL]
 
 
 def make_app(state: State, push_hz: float = 2.0):
@@ -36,6 +36,16 @@ def make_app(state: State, push_hz: float = 2.0):
 
     async def api_spectrum(request):
         return JSONResponse(state.spectrum(), headers={"Cache-Control": "no-store"})
+
+    async def decl_csv(request):
+        from ..solver.calibration import overrides_csv
+
+        msg = state.decl_msg
+        if msg is None:
+            return PlainTextResponse("no in-flight calibration data yet (needs the G3X GPS)\n", status_code=404)
+        name = time.strftime("inflight-declinations-%Y%m%d-%H%M.csv", time.gmtime(msg.t_utc))
+        return PlainTextResponse(overrides_csv(msg), media_type="text/csv",
+                                 headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
     async def healthz(request):
         return PlainTextResponse("ok")
@@ -57,6 +67,7 @@ def make_app(state: State, push_hz: float = 2.0):
         Route("/healthz", healthz),
         Route("/api/state", api_state),
         Route("/api/spectrum", api_spectrum),
+        Route("/api/declinations.csv", decl_csv),
         Route("/api/stream", stream),
         Mount("/static", StaticFiles(directory=STATIC), name="static"),
     ])
