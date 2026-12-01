@@ -104,9 +104,12 @@ class SolverCfg:
     prior_max_age_s: float = 300.0
     max_combos: int = 400
     hdop_scale_m: float = 250.0  # nominal metres per HDOP unit in the NMEA output
+    # Ground speed / track derived from successive VOR fixes.  Off by default: it is only
+    # indicative, and wrong motion data fed to avionics is worse than none.
+    publish_motion: bool = False
     speed_window_s: float = 120.0
     speed_min_span_s: float = 60.0
-    publish_unchanged_s: float = 1.0
+    stale_publish_s: float = 2.0  # publish an explicit "no fix" when no radials arrive for this long
 
 
 @dataclass

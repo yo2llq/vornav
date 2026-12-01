@@ -1,0 +1,112 @@
+"""`python -m vornav.solver`: turn the aggregated VOR radials into a position fix."""
+
+from __future__ import annotations
+
+import math
+import time
+from typing import Any, Optional
+
+from ..common.config import Config
+from ..common.messages import T_AUX_STATE, T_FIX, T_VOR_SET, AuxState, Fix, FixStation, VorSet
+from ..common.service import Service, run_module
+from .ambiguity import Resolution, resolve
+from .motion import MotionEstimator
+
+FT_PER_M = 1.0 / 0.3048
+
+
+def make_fix(res: Resolution, now: float, hdop_scale_m: float, alt_m: Optional[float] = None) -> Fix:
+    """Convert a resolution into the Fix message (pure function, easy to test)."""
+    if res.solution is None:
+        return Fix(t_utc=now, status="none", reason=res.reason)
+    s = res.solution
+    status = "ok" if s.dof >= 1 else "degraded"
+    reason = ""
+    if status == "degraded":
+        reason = "2 stations: no redundancy to check the fix"
+    if res.excluded:
+        reason = f"excluded inconsistent radial from {res.excluded[0].ident}"
+    hdop = min(99.9, max(0.5, math.hypot(s.sigma_major_m, s.sigma_minor_m) / hdop_scale_m))
+    stations = [
+        FixStation(id=o.sid, ident=o.ident, freq_khz=o.freq_khz, radial_true_deg=o.radial_true_deg,
+                   resid_deg=r, dist_nm=d / 1852.0, sigma_deg=sg, lat=o.lat, lon=o.lon)
+        for o, r, d, sg in zip(res.used, s.resid_deg, s.dist_m, s.sigma_used_deg)
+    ]
+    return Fix(
+        t_utc=now, status=status, reason=reason, lat=s.lat, lon=s.lon, alt_m=alt_m,
+        sigma_major_m=s.sigma_major_m, sigma_minor_m=s.sigma_minor_m, ellipse_az_deg=s.ellipse_az_deg,
+        hdop=hdop, n_used=len(res.used), chi2=s.chi2, dof=s.dof,
+        meas_age_s=max((o.age_s for o in res.used), default=0.0), stations=stations,
+    )
+
+
+class SolverService(Service):
+    def __init__(self, cfg: Config, ctx=None):
+        sources = ["aggregator"] + (["aux_in"] if cfg.aux.enabled else [])
+        super().__init__("solver", cfg, sources=sources, topics=[T_VOR_SET, T_AUX_STATE], ctx=ctx)
+        sc = cfg.solver
+        self.motion = MotionEstimator(sc.speed_window_s, sc.speed_min_span_s)
+        self.last_good: Optional[Fix] = None
+        self.last_pub = 0.0
+        self.alt_m: Optional[float] = None
+        self.alt_t = 0.0
+        self.counts = {"ok": 0, "degraded": 0, "none": 0}
+        self.last_reason = ""
+
+    def prior(self, now: float) -> Optional[tuple[float, float]]:
+        lg = self.last_good
+        if lg is not None and now - lg.t_utc < self.cfg.solver.prior_max_age_s:
+            return lg.lat, lg.lon
+        if self.cfg.nav.initial_lat is not None and self.cfg.nav.initial_lon is not None:
+            return self.cfg.nav.initial_lat, self.cfg.nav.initial_lon
+        return None
+
+    def altitude_ft(self, now: float) -> float:
+        """Altitude used for radio-horizon checks: never below the configured default."""
+        default = self.cfg.nav.default_altitude_ft
+        if self.alt_m is not None and now - self.alt_t < 10.0:
+            return max(default, self.alt_m * FT_PER_M)
+        return default
+
+    def on_message(self, topic: str, msg: Any, blob: Optional[bytes]) -> None:
+        now = time.time()
+        if isinstance(msg, AuxState):
+            if msg.alt_m is not None and msg.gps_valid:
+                self.alt_m, self.alt_t = msg.alt_m, now
+            return
+        if isinstance(msg, VorSet):
+            self.process(msg, now)
+
+    def process(self, vs: VorSet, now: float) -> Fix:
+        res = resolve(vs.items, self.prior(now), self.altitude_ft(now), self.cfg.solver, self.cfg.nav)
+        fix = make_fix(res, now, self.cfg.solver.hdop_scale_m,
+                       self.alt_m if self.alt_m is not None and now - self.alt_t < 10.0 else None)
+        if fix.status != "none":
+            self.last_good = fix
+            if self.cfg.solver.publish_motion and res.solution is not None:
+                self.motion.add(now - fix.meas_age_s / 2.0, fix.lat, fix.lon, res.solution.sigma_rand_m)
+                fix.gs_kt, fix.trk_deg = self.motion.estimate()
+        self.counts[fix.status] += 1
+        self.last_reason = fix.reason
+        self.last_pub = now
+        self.publish(T_FIX, fix)
+        return fix
+
+    def on_tick(self, now: float) -> None:
+        if now - self.last_pub > self.cfg.solver.stale_publish_s:
+            self.last_pub = now
+            self.counts["none"] += 1
+            self.last_reason = "no radials received"
+            self.publish(T_FIX, Fix(t_utc=now, status="none", reason="no radials received"))
+
+    def info(self) -> dict:
+        return {"fixes": dict(self.counts), "reason": self.last_reason,
+                "have_prior": self.prior(time.time()) is not None}
+
+
+def main() -> None:
+    run_module(lambda cfg, args: SolverService(cfg), "VOR position solver")
+
+
+if __name__ == "__main__":
+    main()
