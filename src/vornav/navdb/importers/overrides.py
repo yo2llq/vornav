@@ -12,6 +12,8 @@ the stations you rely on, put the AIP values in a CSV file:
     CLJ,111.20,-1.0        # signed numbers are east positive
 
 ``freq_mhz`` may be empty (then the ident alone selects the station; ambiguous idents are rejected).
+Rows with an empty ``declination`` are skipped, so a template listing every station can be filled in
+gradually. Extra columns (name, country, notes, ...) are ignored.
 """
 
 from __future__ import annotations
@@ -57,6 +59,8 @@ def load(path: str) -> list[tuple[str, Optional[int], float]]:
         lines = [ln.split("#", 1)[0] for ln in fh if ln.split("#", 1)[0].strip()]
     for i, r in enumerate(csv.DictReader(lines)):
         try:
+            if not (r.get("declination") or "").strip():
+                continue  # not filled in yet
             ident = r["ident"].strip().upper()
             f = (r.get("freq_mhz") or "").strip()
             freq = int(round(float(f) * 1000)) if f else None

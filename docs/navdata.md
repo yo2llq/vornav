@@ -53,6 +53,9 @@ vornav-build-navdb --openaip ro_nav.geojson hu_nav.geojson rs_nav.geojson \
                    --declination-overrides dec.csv --out navdb.sqlite
 ```
 
+Rows with an empty `declination` are ignored, so a template listing every station (extra columns such as
+name and country are allowed) can be filled in gradually.
+
 The report lists every override applied and any that matched no station. The dashboard footer shows how
 many station declinations came from the AIP.
 

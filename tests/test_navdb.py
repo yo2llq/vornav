@@ -258,7 +258,7 @@ def test_declination_overrides(tmp_path, capsys):
     f = tmp_path / "n.geojson"
     f.write_text(json.dumps(fc))
     csvf = tmp_path / "dec.csv"
-    csvf.write_text("ident,freq_mhz,declination\nAAA,109.80,5E   # from the AIP\nZZZ,,3E\nAAA,,4E\n")
+    csvf.write_text("ident,freq_mhz,declination,name\nAAA,109.80,5E,Alfa   # from the AIP\nZZZ,,3E,\nAAA,,4E,\nAAA,113.10,,todo\n")
     out = tmp_path / "db.sqlite"
     rc = cli.main(["--openaip", str(f), "--out", str(out), "--declination-overrides", str(csvf)])
     text = capsys.readouterr().out
