@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+build/
+dist/
+*.sqlite
+*.sqlite-journal
+*.iq
+*.cu8
+# Never commit third-party navigation data or secrets
+data/
+*.token
+.env
