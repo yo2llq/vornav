@@ -34,6 +34,7 @@ class DongleCfg:
     iq_file: str = ""  # for source = "iqfile" (raw interleaved uint8 I/Q)
     iq_center_hz: float = 0.0  # centre frequency the IQ file was recorded at
     scenario: str = ""  # for source = "sim": TOML scenario file
+    sim_speed: float = 1.0  # for source = "sim": run faster than real time (tests only)
 
 
 @dataclass
@@ -67,6 +68,10 @@ class TunerCfg:
     max_stations: int = 8
     resend_after_s: float = 3.0
     replan_s: float = 20.0
+    min_dist_nm: float = 8.0  # never rely on a station this close (cone of confusion, saturation)
+    dead_after: int = 3  # consecutive "no carrier" results before a station is set aside
+    dead_cooldown_s: float = 90.0
+    window_budget: float = 0.6  # a full scan cycle may use at most this share of aggregator.max_age_s
 
 
 @dataclass
