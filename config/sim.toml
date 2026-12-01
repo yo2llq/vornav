@@ -1,0 +1,30 @@
+# Desktop simulation: no hardware.  Run everything with:
+#   vornav-build-navdb --help          (or build a tiny test database, see docs/testing.md)
+#   vornav-dev --config config/sim.toml
+# then open http://127.0.0.1:8080
+
+[general]
+run_dir = "/tmp/vornav-sim/run"
+state_dir = "/tmp/vornav-sim"
+
+[nav]
+db_path = "/tmp/vornav-sim/navdb.sqlite"
+
+[sdr]
+[[sdr.dongles]]
+name = "sdr0"
+source = "sim"
+scenario = "config/sim-scenario.toml"
+sim_speed = 1.0
+
+[tuner]
+dwell_s = 2.0
+
+[nmea]
+device = "/tmp/vornav-sim/nmea.pty"   # created by vornav-dev: read it with  cat /tmp/vornav-sim/nmea.pty
+
+[timekeeper]
+enabled = false
+
+[web]
+host = "127.0.0.1"

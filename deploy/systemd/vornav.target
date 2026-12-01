@@ -1,0 +1,7 @@
+[Unit]
+Description=VOR-Fix navigation appliance
+Requires=multi-user.target
+After=multi-user.target
+
+[Install]
+WantedBy=multi-user.target

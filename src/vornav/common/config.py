@@ -41,7 +41,7 @@ class DongleCfg:
 class SdrCfg:
     # Must be a multiple of 48 kHz.  1.2 MS/s keeps the Raspberry Pi 3B+ comfortably
     # real-time; 2.4 MS/s halves the number of scan windows but doubles the CPU load.
-    # Measure on the target with tools/bench_demod.py before changing it.
+    # Measure on the target with `vornav-bench` before changing it.
     sample_rate: float = 1_200_000.0
     gain_db: float = 28.0  # fixed manual gain; AGC is never used
     settle_s: float = 0.15  # samples discarded after each retune
@@ -52,7 +52,7 @@ class SdrCfg:
 
 @dataclass
 class NavCfg:
-    db_path: str = "/var/lib/vornav/navdb.sqlite"
+    db_path: str = "/boot/firmware/vornav/navdb.sqlite"  # FAT boot partition: read-only in flight, writable only for updates
     initial_lat: Optional[float] = None  # start-up position hint (optional)
     initial_lon: Optional[float] = None
     default_altitude_ft: float = 4000.0  # used until an altitude source exists
@@ -219,6 +219,9 @@ class Config:
         names = [d.name for d in self.sdr.dongles]
         if len(set(names)) != len(names):
             raise ValueError("dongle names must be unique")
+        for n in names:
+            if not n or not all(c.isalnum() or c in "_-" for c in n):
+                raise ValueError(f"dongle name {n!r}: use letters, digits, '_' and '-' only (it becomes a systemd unit name)")
         for d in self.sdr.dongles:
             if d.source not in ("rtlsdr", "iqfile", "sim"):
                 raise ValueError(f"dongle {d.name}: unknown source {d.source!r}")

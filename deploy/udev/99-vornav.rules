@@ -1,0 +1,6 @@
+# RTL-SDR dongles (RTL2832U): usable by the vornav service user without root
+SUBSYSTEM=="usb", ATTRS{idVendor}=="0bda", ATTRS{idProduct}=="2838", GROUP="vornav", MODE="0660", TAG+="uaccess"
+SUBSYSTEM=="usb", ATTRS{idVendor}=="0bda", ATTRS{idProduct}=="2832", GROUP="vornav", MODE="0660", TAG+="uaccess"
+# DS3231 real-time clock (kernel rtc-ds1307 driver)
+KERNEL=="rtc0", SUBSYSTEM=="rtc", GROUP="vornav", MODE="0660"
+# stable names for USB-RS232 adapters are provided by /dev/serial/by-id (nothing to do here)

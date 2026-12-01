@@ -1,0 +1,14 @@
+# Lines to append to /boot/firmware/config.txt (Raspberry Pi OS trixie/bookworm).
+# provision.sh adds them once, inside a marked block.
+
+# --- DS3231 real-time clock on I2C (SDA = GPIO2 / pin 3, SCL = GPIO3 / pin 5, 3.3 V, GND) ---
+dtparam=i2c_arm=on
+dtoverlay=i2c-rtc,ds3231
+
+# --- Not needed: sound.  One driver less. ---
+dtparam=audio=off
+
+# --- Optional: GPIO UART as the NMEA port (/dev/serial0 on pins 8/10; 3.3 V logic: it needs a RS-232 level shifter!) ---
+# The Bluetooth radio is switched off so the full UART (PL011) is available on the pins.
+# enable_uart=1
+# dtoverlay=disable-bt

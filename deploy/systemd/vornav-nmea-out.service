@@ -1,0 +1,28 @@
+[Unit]
+Description=VOR-Fix NMEA GPS emulation output
+PartOf=vornav.target
+After=network.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+NotifyAccess=main
+User=vornav
+Group=vornav
+SupplementaryGroups=dialout
+ExecStart=/opt/vornav/venv/bin/python -m vornav.nmea_out --config /etc/vornav/vornav.toml
+Restart=always
+RestartSec=2
+WatchdogSec=20
+CPUWeight=300
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictRealtime=yes
+ReadWritePaths=/run/vornav
+
+[Install]
+WantedBy=vornav.target

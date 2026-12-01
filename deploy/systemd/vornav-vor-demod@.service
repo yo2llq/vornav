@@ -1,0 +1,27 @@
+[Unit]
+Description=VOR-Fix VOR demodulator (worker %i)
+PartOf=vornav.target
+After=network.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+NotifyAccess=main
+User=vornav
+Group=vornav
+ExecStart=/opt/vornav/venv/bin/python -m vornav.vor_demod --worker %i --config /etc/vornav/vornav.toml
+Restart=always
+RestartSec=2
+WatchdogSec=20
+CPUWeight=100
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictRealtime=yes
+ReadWritePaths=/run/vornav
+
+[Install]
+WantedBy=vornav.target

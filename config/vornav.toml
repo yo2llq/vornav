@@ -1,0 +1,99 @@
+# VOR-Fix configuration.  Installed as /etc/vornav/vornav.toml on the appliance.
+# Every key is optional: the value shown is the default.  Unknown keys are errors, so a typo
+# stops the module at start-up instead of being silently ignored.
+# Validate with:  vornav-check-config /etc/vornav/vornav.toml
+
+[general]
+run_dir = "/run/vornav"          # bus sockets (tmpfs)
+state_dir = "/var/lib/vornav"    # scratch state (volatile in appliance mode)
+log_level = "INFO"
+heartbeat_s = 1.0
+
+[nav]
+# The database lives on the boot partition: read-only in flight, remounted writable only by install-navdb.sh.
+db_path = "/boot/firmware/vornav/navdb.sqlite"
+# Optional start-up position hint (degrees).  Without it, and without G3X GPS, the tuner scans every
+# frequency in the database until the first fix.
+# initial_lat = 45.80
+# initial_lon = 21.30
+default_altitude_ft = 4000.0     # radio-horizon checks until the G3X reports an altitude
+max_range_nm = 150.0
+horizon_margin_nm = 15.0
+
+[sdr]
+# Multiple of 48000.  1.2 MS/s is the safe choice for a Raspberry Pi 3B+; measure with
+# `vornav-bench` before using 2.4 MS/s.
+sample_rate = 1200000.0
+gain_db = 28.0                   # fixed manual gain, never AGC.  Lower it if the dashboard shows clipping.
+settle_s = 0.15
+usable_fraction = 0.70
+dc_guard_khz = 20.0
+
+[[sdr.dongles]]
+name = "sdr0"
+source = "rtlsdr"                # rtlsdr | iqfile | sim
+device_index = 0
+ppm = 0.0                        # RTL-SDR Blog V3 has a 1 ppm TCXO: leave at 0
+# A second dongle doubles the update rate: add another [[sdr.dongles]] table with name = "sdr1", device_index = 1.
+
+[tuner]
+dwell_s = 2.0
+ident_dwell_s = 12.0
+ident_interval_s = 90.0
+max_stations = 8
+min_dist_nm = 8.0
+
+[demod]
+bearing_sign = 1                 # +1 or -1: calibrate against a VOT or a known radial (see docs/setup.md)
+cal_offset_deg = 0.0
+min_cn_db = 12.0
+workers = 1                      # demodulator processes; use 2 if the dashboard shows a real-time margin below 1.5
+
+[aggregator]
+max_age_s = 20.0
+publish_hz = 1.0
+
+[solver]
+sigma_sys_deg = 1.5              # VOR system error (1 sigma); ICAO accuracy is +-5 deg, typical ground stations are far better
+min_stations = 2
+hdop_scale_m = 250.0             # metres of 1-sigma position error per HDOP unit in the NMEA output
+publish_motion = false           # derive ground speed / track from successive fixes (indicative only)
+
+[nmea]
+enabled = true
+device = "/dev/ttyUSB0"          # USB-RS232 adapter; prefer /dev/serial/by-id/usb-FTDI_...  Use /dev/serial0 for the GPIO UART.
+baud = 9600
+rate_hz = 1.0
+sentences = ["RMC", "GGA", "GSA", "VTG"]
+talker = "GP"
+fix_quality = 6                  # GGA quality indicator (6 = estimated)
+mode_indicator = "E"             # estimated
+stale_s = 5.0                    # after this many seconds without a fix the output becomes "no fix"
+# false: use the Raspberry Pi software clock even when neither the G3X nor the RTC has verified it.
+# true:  send "no fix" instead, so an unverified date can never reach the avionics.
+require_trusted_time = false
+unknown_motion = "empty"         # empty | zero
+
+[aux]
+# The G3X's own NMEA output: optional source of time, start-up position and altitude.
+# With an empty device the same serial port as [nmea] is used (full-duplex RS-232: our TX to its RX, its TX to our RX).
+enabled = false
+device = ""
+baud = 0
+stale_s = 3.0
+
+[timekeeper]
+# Policy: the Raspberry Pi software clock is primary.  G3X time (when valid) corrects it and
+# periodically writes the DS3231; without the G3X the DS3231 corrects it; without either it free-runs.
+enabled = true
+use_rtc = true
+use_g3x_time = true
+step_threshold_s = 0.5
+rtc_check_interval_s = 600.0
+rtc_write_interval_s = 3600.0
+trust_hold_s = 7200.0
+
+[web]
+host = "0.0.0.0"
+port = 8080
+push_hz = 2.0

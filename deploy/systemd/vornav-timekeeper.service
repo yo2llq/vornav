@@ -1,0 +1,30 @@
+[Unit]
+Description=VOR-Fix clock policy (software clock, G3X time, DS3231)
+PartOf=vornav.target
+After=network.target
+Before=vornav-nmea-out.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+NotifyAccess=main
+User=vornav
+Group=vornav
+ExecStart=/opt/vornav/venv/bin/python -m vornav.timekeeper --config /etc/vornav/vornav.toml
+Restart=always
+RestartSec=2
+WatchdogSec=20
+CPUWeight=100
+AmbientCapabilities=CAP_SYS_TIME
+CapabilityBoundingSet=CAP_SYS_TIME
+ProtectSystem=strict
+DeviceAllow=/dev/rtc0 rw
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictRealtime=yes
+ReadWritePaths=/run/vornav
+
+[Install]
+WantedBy=vornav.target

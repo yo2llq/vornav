@@ -1,0 +1,11 @@
+# Aircraft for the simulator.  Stations come from the navigation database.
+noise_rms = 0.01       # receiver noise (1.0 = ADC full scale)
+amp_at_50nm = 0.06     # carrier amplitude of a station 50 NM away
+seed = 1
+
+[aircraft]
+lat = 45.60
+lon = 21.90
+alt_ft = 5000
+gs_kt = 0              # set e.g. 100 and trk_deg = 90 to fly
+trk_deg = 90

@@ -1,8 +1,7 @@
-#!/usr/bin/env python3
 """Measure demodulator CPU cost so the real-time margin can be judged on the
 target hardware (run this on the Raspberry Pi 3B+).
 
-    python tools/bench_demod.py [--fs 2400000] [--dwell 2.0] [--channels 6]
+    vornav-bench [--fs 2400000] [--dwell 2.0] [--channels 6]
 
 ``margin`` is dwell time divided by processing time for the whole block; it
 must stay comfortably above 1 (say 2 or more) because other modules need CPU
@@ -21,13 +20,13 @@ from vornav.sim.vor_signal import SimStation, synth_iq
 from vornav.vor_demod.engine import DemodEngine
 
 
-def main() -> None:
-    ap = argparse.ArgumentParser()
+def main(argv=None) -> None:
+    ap = argparse.ArgumentParser(description="demodulator real-time margin benchmark")
     ap.add_argument("--fs", type=float, default=2_400_000.0)
     ap.add_argument("--dwell", type=float, default=2.0)
     ap.add_argument("--channels", type=int, default=6)
     ap.add_argument("--usable", type=float, default=0.70)
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
 
     fs, n = args.fs, int(args.fs * args.dwell)
     center = 113_000_000.0

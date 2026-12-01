@@ -1,0 +1,29 @@
+[Unit]
+Description=VOR-Fix G3X NMEA input (time, position, altitude)
+PartOf=vornav.target
+After=network.target
+Before=vornav-timekeeper.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+NotifyAccess=main
+User=vornav
+Group=vornav
+SupplementaryGroups=dialout
+ExecStart=/opt/vornav/venv/bin/python -m vornav.aux_in --config /etc/vornav/vornav.toml
+Restart=always
+RestartSec=2
+WatchdogSec=20
+CPUWeight=150
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictRealtime=yes
+ReadWritePaths=/run/vornav
+
+[Install]
+WantedBy=vornav.target

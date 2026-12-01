@@ -1,0 +1,5 @@
+# /boot/firmware/cmdline.txt must stay ONE line.  The read-only overlay is enabled by
+#   raspi-config nonint enable_overlayfs
+# which appends "overlayroot=tmpfs" for you; do not edit it by hand.
+# If you use the GPIO UART as the NMEA port, remove "console=serial0,115200" from that line
+# (raspi-config nonint do_serial_cons 1 does this).

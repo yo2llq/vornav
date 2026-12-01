@@ -37,7 +37,7 @@ class NavDb:
         if readonly:
             if not os.path.exists(path):
                 raise FileNotFoundError(f"navigation database not found: {path}")
-            self.con = sqlite3.connect(f"file:{path}?mode=ro", uri=True, check_same_thread=False)
+            self.con = sqlite3.connect(f"file:{path}?mode=ro&immutable=1", uri=True, check_same_thread=False)
         else:
             self.con = sqlite3.connect(path)
         self.readonly = readonly
